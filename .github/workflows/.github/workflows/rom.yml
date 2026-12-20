@@ -1,0 +1,47 @@
+# Builds the MD Hold'em ROM on a Windows machine with SGDK 2.11 (the same SGDK as on the PC) on every change to
+# the game. The run's "mdholdem_rom" download holds mdholdem.bin for a flash cart; a tag v* also makes a release.
+name: Game ROM
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+    paths: ['src/**', 'inc/**', 'res/**', 'Makefile', 'build.bat', '.github/workflows/rom.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  rom:
+    runs-on: windows-latest
+    env:
+      SGDK_URL: https://github.com/Stephane-D/SGDK/releases/download/v2.11/sgdk211.7z
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - name: SGDK 2.11
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri $env:SGDK_URL -OutFile sgdk.7z
+          7z x sgdk.7z -oC:\sgdk -y | Out-Null
+          if (-not (Test-Path C:\sgdk\makefile.gen)) {
+            $inner = Get-ChildItem C:\sgdk -Directory | Where-Object { Test-Path (Join-Path $_.FullName 'makefile.gen') } | Select-Object -First 1
+            "GDK=$($inner.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          } else { "GDK=C:\sgdk" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8 }
+      - name: Build
+        shell: cmd
+        run: |
+          call build.bat
+          if errorlevel 1 exit /b 1
+      - name: Check it
+        shell: pwsh
+        run: |
+          $b = [IO.File]::ReadAllBytes("out\rom.bin")
+          if ([Text.Encoding]::ASCII.GetString($b, 0x100, 4) -ne 'SEGA') { throw "no SEGA header" }
+          Copy-Item out\rom.bin mdholdem.bin
+          "Built mdholdem.bin: $($b.Length) bytes"
+      - uses: actions/upload-artifact@v4
+        with: { name: mdholdem_rom, path: mdholdem.bin }
+      - name: Release (tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with: { files: mdholdem.bin }
