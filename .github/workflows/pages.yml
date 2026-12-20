@@ -1,0 +1,56 @@
+# The lobby page (site/index.html) on GitHub Pages, with the adapter's firmware from theSEGAshop/MD-Link next to it
+# (for "Make my adapter file"). Before it goes up, the page is tested against MD-Link's real adapter code:
+# tests/web_table_test.mjs (a host, a Mega Drive player and a browser player) and tests/web_ui_test.mjs (the page's
+# own buttons, in jsdom). Pages: in the repository's Settings > Pages, set Source to "GitHub Actions" once.
+name: Lobby page
+on:
+  push:
+    branches: ['**']
+    paths: ['site/**', 'tests/**', '.github/workflows/pages.yml']
+  schedule:
+    - cron: '41 4 * * *'      # daily: picks up new firmware from MD-Link
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  page:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: '22' }
+      - name: MD-Link (firmware, and the adapter's code for the tests)
+        run: |
+          git clone --depth 1 https://github.com/theSEGAshop/MD-Link "$RUNNER_TEMP/md-link"
+          cp "$RUNNER_TEMP/md-link/firmware/npl_adapter.uf2" "$RUNNER_TEMP/md-link/firmware/npl_adapter_picow.uf2" site/
+          L="$RUNNER_TEMP/md-link"
+          cc -O2 -Wall -I"$L" -I"$L/holdem" -o "$RUNNER_TEMP/mdhe_bridge" "$L/tests/mdhe_bridge.c" "$L/mdhe.c" "$L/npl_sec.c" \
+             "$L/holdem/holdem.c" "$L/holdem/poker_eval.c" "$L/holdem/mdnet.c"
+          # the files the game shares with MD-Link must be the same on both sides
+          for f in inc/mdhe_proto.h:mdhe_proto.h src/holdem.c:holdem/holdem.c inc/holdem.h:holdem/holdem.h src/poker_eval.c:holdem/poker_eval.c \
+                   inc/poker_eval.h:holdem/poker_eval.h src/mdnet.c:holdem/mdnet.c inc/mdnet.h:holdem/mdnet.h; do
+            cmp "${f%%:*}" "$L/${f##*:}" || { echo "${f%%:*} differs from MD-Link's ${f##*:}: the adapter and the game must share it"; exit 1; }
+          done
+      - name: Test the page with the adapter's code
+        run: |
+          node tests/web_table_test.mjs "$RUNNER_TEMP/mdhe_bridge"
+          npm i --no-save jsdom@24
+          node tests/web_ui_test.mjs "$RUNNER_TEMP/mdhe_bridge"
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+  deploy:
+    needs: page
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4
