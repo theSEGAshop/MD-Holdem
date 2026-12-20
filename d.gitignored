@@ -1,0 +1,5 @@
+out/
+site/npl_adapter.uf2
+site/npl_adapter_picow.uf2
+site/npl_adapter_*.uf2
+node_modules/
