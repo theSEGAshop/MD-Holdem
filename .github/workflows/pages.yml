@@ -1,14 +1,13 @@
-# The lobby page (site/index.html) on GitHub Pages, with the adapter's firmware from theSEGAshop/MD-Link next to it
-# (for "Make my adapter file"). Before it goes up, the page is tested against MD-Link's real adapter code:
-# tests/web_table_test.mjs (a host, a Mega Drive player and a browser player) and tests/web_ui_test.mjs (the page's
-# own buttons, in jsdom). Pages: in the repository's Settings > Pages, set Source to "GitHub Actions" once.
+# The lobby page (site/index.html) on GitHub Pages, with test adapter firmware next to it (for "Make my adapter file").
+# The firmware is built here from adapter-test/ (MD-Link plus MD Hold'em), so MD-Link itself isn't touched until MD
+# Hold'em is proven on hardware. Before anything goes up: MD Hold'em's table tests (8 adapters, lost messages), and
+# the page against the adapter's real code (tests/web_table_test.mjs, tests/web_ui_test.mjs).
+# Pages: in the repository's Settings > Pages, set Source to "GitHub Actions" once.
 name: Lobby page
 on:
   push:
     branches: ['**']
-    paths: ['site/**', 'tests/**', '.github/workflows/pages.yml']
-  schedule:
-    - cron: '41 4 * * *'      # daily: picks up new firmware from MD-Link
+    paths: ['site/**', 'tests/**', 'adapter-test/**', 'src/**', 'inc/**', '.github/workflows/pages.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -24,23 +23,89 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: '22' }
-      - name: MD-Link (firmware, and the adapter's code for the tests)
+
+      - name: The game and the adapter share these files (they must be the same)
         run: |
-          git clone --depth 1 https://github.com/theSEGAshop/MD-Link "$RUNNER_TEMP/md-link"
-          cp "$RUNNER_TEMP/md-link/firmware/npl_adapter.uf2" "$RUNNER_TEMP/md-link/firmware/npl_adapter_picow.uf2" site/
-          L="$RUNNER_TEMP/md-link"
-          cc -O2 -Wall -I"$L" -I"$L/holdem" -o "$RUNNER_TEMP/mdhe_bridge" "$L/tests/mdhe_bridge.c" "$L/mdhe.c" "$L/npl_sec.c" \
-             "$L/holdem/holdem.c" "$L/holdem/poker_eval.c" "$L/holdem/mdnet.c"
-          # the files the game shares with MD-Link must be the same on both sides
+          L=adapter-test
           for f in inc/mdhe_proto.h:mdhe_proto.h src/holdem.c:holdem/holdem.c inc/holdem.h:holdem/holdem.h src/poker_eval.c:holdem/poker_eval.c \
                    inc/poker_eval.h:holdem/poker_eval.h src/mdnet.c:holdem/mdnet.c inc/mdnet.h:holdem/mdnet.h; do
-            cmp "${f%%:*}" "$L/${f##*:}" || { echo "${f%%:*} differs from MD-Link's ${f##*:}: the adapter and the game must share it"; exit 1; }
+            cmp "${f%%:*}" "$L/${f##*:}" || { echo "${f%%:*} differs from $L/${f##*:}: the adapter and the game must share it"; exit 1; }
           done
+
+      - name: Test the tables (a dealer and five seats; then 8 adapters, every seat a person; messages lost on the way)
+        working-directory: adapter-test
+        run: |
+          cc -O2 -Wall -I. -o tests/sec_check tests/sec_check.c npl_sec.c && tests/sec_check selftest
+          cc -O2 -fPIC -shared -I. -Iholdem -o tests/libmdhe.so mdhe.c npl_sec.c holdem/holdem.c holdem/poker_eval.c holdem/mdnet.c
+          cc -O2 -Wall -o tests/mdhe_check tests/mdhe_check.c -ldl
+          tests/mdhe_check selftest tests/libmdhe.so
+          SEED=7 LOSS=30 tests/mdhe_check selftest tests/libmdhe.so
+          FULL8=1 tests/mdhe_check selftest tests/libmdhe.so
+          FULL8=1 SEED=4 LOSS=30 tests/mdhe_check selftest tests/libmdhe.so
+          cc -O2 -Wall -I. -Iholdem -o "$RUNNER_TEMP/mdhe_bridge" tests/mdhe_bridge.c mdhe.c npl_sec.c holdem/holdem.c holdem/poker_eval.c holdem/mdnet.c
+
       - name: Test the page with the adapter's code
         run: |
           node tests/web_table_test.mjs "$RUNNER_TEMP/mdhe_bridge"
           npm i --no-save jsdom@24
           node tests/web_ui_test.mjs "$RUNNER_TEMP/mdhe_bridge"
+
+      - name: Tools for the firmware
+        timeout-minutes: 20
+        run: |
+          for try in 1 2 3; do
+            if timeout 360 sh -c 'sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 update && \
+                sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 install -y gcc-arm-none-eabi libnewlib-arm-none-eabi \
+                  libstdc++-arm-none-eabi-newlib cmake ninja-build python3 build-essential libusb-1.0-0-dev pkg-config'; then exit 0; fi
+            echo "the package download stalled or failed (try $try): again"; sleep 10
+          done
+          exit 1
+
+      - name: Pico SDK
+        run: |
+          git clone --depth 1 --branch 2.1.1 https://github.com/raspberrypi/pico-sdk.git "$HOME/pico-sdk"
+          git -C "$HOME/pico-sdk" submodule update --init --depth 1
+
+      - name: Build the test firmware (Pico 2 W and Pico W)
+        working-directory: adapter-test
+        run: |
+          export PICO_SDK_PATH="$HOME/pico-sdk"
+          B="holdem-test-${GITHUB_SHA::7}"
+          cmake -S pico -B build -G Ninja -DPICO_BOARD=pico2_w -DCMAKE_BUILD_TYPE=Release -DNPL_FW_BUILD="$B"
+          cmake --build build
+          cmake -S pico -B build-picow -G Ninja -DPICO_BOARD=pico_w -DCMAKE_BUILD_TYPE=Release -DNPL_FW_BUILD="$B"
+          cmake --build build-picow
+          cp build/npl_adapter_ab.uf2 ../site/npl_adapter.uf2           # the Pico 2 W's: with the two-slot layout
+          cp build-picow/npl_adapter.uf2 ../site/npl_adapter_picow.uf2
+          ls -l ../site/*.uf2
+
+      - name: Check the firmware has no settings in it
+        working-directory: site
+        run: |
+          python3 - <<'PY'
+          import struct
+          for name, fam, top in (('npl_adapter.uf2', 0xE48BFF57, 0x10400000), ('npl_adapter_picow.uf2', 0xE48BFF56, 0x10200000)):
+              d = open(name, 'rb').read()
+              blocks = [struct.unpack('<IIIIIIII', d[i*512:i*512+32]) for i in range(len(d) // 512)]
+              assert any(b[7] == fam for b in blocks), name + ': not built for the right chip'
+              assert not [i for i, b in enumerate(blocks) if top - 4096 <= b[3] < top], name + ': a block in the settings sector'
+              assert b'NPLA\x02' not in d and b'NPLA\x03' not in d, name + ': a settings block is in the firmware'
+              assert max(b[3] + b[4] for b in blocks if b[7] == fam) <= top - 4096, name + ': the firmware runs into the settings sector'
+              print('no settings in', name, len(blocks), 'blocks')
+          d = open('npl_adapter.uf2', 'rb').read()
+          blocks = [struct.unpack('<IIIIIIII', d[i*512:i*512+32]) for i in range(len(d) // 512)]
+          assert blocks[0][3] == 0x10000000 and d[32:36] == bytes.fromhex('d3deffff'), 'npl_adapter.uf2: no partition table first'
+          img = [b for b in blocks if b[3] >= 0x10002000]
+          assert img[0][3] == 0x10002000 and max(b[3] + b[4] for b in img) <= 0x10002000 + 1536 * 1024, 'npl_adapter.uf2: not in slot A'
+          print('npl_adapter.uf2: partition table and slot A')
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: holdem_test_firmware
+          path: |
+            site/npl_adapter.uf2
+            site/npl_adapter_picow.uf2
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }
