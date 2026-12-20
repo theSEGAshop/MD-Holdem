@@ -15,6 +15,7 @@ typedef enum {
 
 void ui_init(void);
 void ui_draw_title(u16 menu_sel);
+void music_enable(bool on);
 void ui_set_online(const char* footer, const char* info);
 void ui_draw_lines(const char* title, const char* const* lines, u8 n, const char* footer);
 void ui_draw_table(const HoldemGame* g, u8 cursor_action, s32 raise_amount, bool show_controls);

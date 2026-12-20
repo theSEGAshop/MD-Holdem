@@ -85,19 +85,19 @@ static const u32 tile_suits[4][8] = {
 
 // Palette definitions (16 colors each)
 static const u16 pal0_data[16] = {
-    RGB24_TO_VDPCOLOR(0x0A3B1E), // 0: Backdrop dark green
-    RGB24_TO_VDPCOLOR(0x0E4D28), // 1: Felt base
-    RGB24_TO_VDPCOLOR(0x135C32), // 2: Felt dot
-    RGB24_TO_VDPCOLOR(0x101820), // 3: Dark panel
+    RGB24_TO_VDPCOLOR(0x06281A), // 0: Backdrop dark green
+    RGB24_TO_VDPCOLOR(0x0C4A2C), // 1: Felt base
+    RGB24_TO_VDPCOLOR(0x0F5534), // 2: Felt dot (subtle)
+    RGB24_TO_VDPCOLOR(0x16121A), // 3: Dark panel (the rail)
     RGB24_TO_VDPCOLOR(0x222222),
     RGB24_TO_VDPCOLOR(0x444444),
     RGB24_TO_VDPCOLOR(0x666666),
     RGB24_TO_VDPCOLOR(0x888888),
     RGB24_TO_VDPCOLOR(0xAAAAAA),
     RGB24_TO_VDPCOLOR(0xCCCCCC),
-    RGB24_TO_VDPCOLOR(0x2244AA), // 10: Card back blue
-    RGB24_TO_VDPCOLOR(0x112266), // 11: Card back dark blue
-    RGB24_TO_VDPCOLOR(0x3366CC), // 12: Card back accent
+    RGB24_TO_VDPCOLOR(0x8A2234), // 10: Card back burgundy
+    RGB24_TO_VDPCOLOR(0x4E1020), // 11: Card back dark burgundy
+    RGB24_TO_VDPCOLOR(0xD8B050), // 12: Card back gold trim
     RGB24_TO_VDPCOLOR(0xBBBBBB), // 13: Card border
     RGB24_TO_VDPCOLOR(0xF4F4F0), // 14: Card white
     RGB24_TO_VDPCOLOR(0xFFFFFF)  // 15: Text white
@@ -121,7 +121,7 @@ static const u16 pal3_data[16] = {
     RGB24_TO_VDPCOLOR(0x0A3B1E),
     0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     RGB24_TO_VDPCOLOR(0xF4F4F0),
-    RGB24_TO_VDPCOLOR(0xFFCC22)  // 15: Gold (Dealer/Pot/Active/Win)
+    RGB24_TO_VDPCOLOR(0xF0C850)  // 15: Gold (Dealer/Pot/Active/Win)
 };
 
 static u8 sfx_timer = 0;
@@ -140,27 +140,27 @@ void sfx_play(SfxType sfx) {
     switch (sfx) {
         case SFX_MOVE:
             PSG_setFrequency(0, 620);
-            PSG_setEnvelope(0, 4);
-            sfx_timer = 3;
+            PSG_setEnvelope(0, 10);
+            sfx_timer = 2;
             break;
         case SFX_DEAL:
             PSG_setFrequency(0, 880);
-            PSG_setEnvelope(0, 3);
-            sfx_timer = 4;
+            PSG_setEnvelope(0, 10);
+            sfx_timer = 3;
             break;
         case SFX_CHIP:
             PSG_setFrequency(0, 1200);
-            PSG_setEnvelope(0, 3);
-            sfx_timer = 5;
+            PSG_setEnvelope(0, 10);
+            sfx_timer = 3;
             break;
         case SFX_FOLD:
-            PSG_setFrequency(0, 240);
-            PSG_setEnvelope(0, 4);
+            PSG_setFrequency(0, 330);
+            PSG_setEnvelope(0, 11);
             sfx_timer = 6;
             break;
         case SFX_WIN:
             PSG_setFrequency(0, 1046);
-            PSG_setEnvelope(0, 2);
+            PSG_setEnvelope(0, 9);
             sfx_timer = 18;
             break;
         default:
@@ -168,7 +168,51 @@ void sfx_play(SfxType sfx) {
     }
 }
 
+/* Background music: two quiet lounge ("lift music") tunes on PSG channels 1 (melody) and 2 (bass), looping one
+   after the other. Notes are MIDI numbers (0 = rest) with lengths in eighths; an eighth is 8 frames. */
+static const u16 note_hz[] = { 82,87,92,98,104,110,117,123,131,139,147,156,165,175,185,196,208,220,233,247,262,277,294,311,330,349,370,392,415,440,466,494,523,554,587,622,659,698,740,784,831,880,932,988,1047,1109,1175,1245,1319,1397 };   /* MIDI 40.. */
+static const u8 tune_a[] = { 76,2, 79,2, 83,2, 81,2, 79,3, 76,1, 72,4, 74,2, 77,2, 81,2, 79,2, 77,3, 74,1, 71,4, 76,2, 79,2, 84,2, 83,2, 81,3, 79,1, 76,4, 77,2, 81,2, 79,2, 74,2, 72,6, 0,2, 255 };
+static const u8 tune_b[] = { 69,2, 72,2, 76,3, 74,1, 77,4, 76,2, 74,2, 76,3, 68,1, 71,4, 69,2, 72,2, 76,4, 77,2, 81,2, 79,2, 77,2, 76,3, 74,1, 77,4, 76,2, 74,2, 72,2, 71,2, 69,6, 0,2, 255 };
+static const u8 bass_a[8] = { 48,45,50,43,48,45,50,48 };
+static const u8 bass_b[8] = { 45,50,40,45,41,50,40,45 };
+static const u8* tune_mel; static const u8* tune_bass; static u8 tune_no, mel_i, mel_left, bass_bar, bass_step, eighth_t;
+static bool music_on = TRUE;
+static void psg_note(u8 ch, u8 n, u8 vol) {
+    if (!n || n < 40 || n >= 90) { PSG_setEnvelope(ch, PSG_ENVELOPE_MIN); return; }
+    PSG_setFrequency(ch, note_hz[n - 40]);
+    PSG_setEnvelope(ch, vol);
+}
+static void music_start(u8 no) {
+    tune_no = no; tune_mel = no ? tune_b : tune_a; tune_bass = no ? bass_b : bass_a;
+    mel_i = 0; mel_left = 0; bass_bar = 0; bass_step = 0; eighth_t = 0;
+}
+void music_enable(bool on) {
+    music_on = on;
+    if (!on) { PSG_setEnvelope(1, PSG_ENVELOPE_MIN); PSG_setEnvelope(2, PSG_ENVELOPE_MIN); }
+}
+static void music_tick(void) {
+    static const u8 bass_pat[8] = { 0, 255, 255, 7, 0, 255, 7, 255 };   /* root, fifth: a gentle bossa step */
+    if (!music_on) return;
+    if (!tune_mel) music_start(0);
+    if (eighth_t == 0) {
+        if (mel_left == 0) {
+            if (tune_mel[mel_i] == 255) { music_start((u8)(tune_no ^ 1)); }
+            psg_note(1, tune_mel[mel_i], 11);
+            mel_left = tune_mel[mel_i + 1];
+            mel_i += 2;
+        }
+        mel_left--;
+        if (bass_pat[bass_step] != 255) psg_note(2, (u8)(tune_bass[bass_bar] + bass_pat[bass_step]), 12);
+        if (++bass_step == 8) { bass_step = 0; bass_bar = (u8)((bass_bar + 1) & 7); }
+    } else if (eighth_t == 6) {
+        PSG_setEnvelope(2, PSG_ENVELOPE_MIN);                          /* short, plucked bass */
+        if (mel_left == 0) PSG_setEnvelope(1, 13);                     /* the melody note fades before the next */
+    }
+    if (++eighth_t == 8) eighth_t = 0;
+}
+
 void sfx_tick(void) {
+    music_tick();
     if (sfx_timer > 0) {
         sfx_timer--;
         if (sfx_timer == 9) {
@@ -201,6 +245,8 @@ static void fill_bg(void) {
     VDP_fillTileMapRect(BG_B, TILE_ATTR_FULL(PAL0, 0, FALSE, FALSE, TILE_FELT), 0, 0, 40, 24);
     VDP_fillTileMapRect(BG_B, TILE_ATTR_FULL(PAL0, 0, FALSE, FALSE, TILE_PANEL_BG), 0, 24, 40, 4);
     VDP_fillTileMapRect(BG_B, TILE_ATTR_FULL(PAL0, 0, FALSE, FALSE, TILE_PANEL_BG), 0, 0, 40, 1);
+    VDP_fillTileMapRect(BG_B, TILE_ATTR_FULL(PAL0, 0, FALSE, FALSE, TILE_PANEL_BG), 0, 1, 1, 23);    // the rail: left
+    VDP_fillTileMapRect(BG_B, TILE_ATTR_FULL(PAL0, 0, FALSE, FALSE, TILE_PANEL_BG), 39, 1, 1, 23);   // and right
     VDP_clearPlane(BG_A, TRUE);
 }
 
