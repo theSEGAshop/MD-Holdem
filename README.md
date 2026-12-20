@@ -30,6 +30,13 @@ Your two cards and your moves are sealed with a key that only the dealer's adapt
 nobody else can read your cards or play for you, not even the other players. The check code next to each seat in the page
 is the same on the host's page and the player's: if you read it to each other and it matches, nobody sat in the middle.
 
+## Testing before MD-Link (adapter-test/)
+
+Until MD Hold'em is proven on real hardware, MD-Link itself stays as it is: `adapter-test/` is a copy of MD-Link with
+MD Hold'em added, and the Lobby page workflow builds its firmware and puts it next to the page, so "Make my adapter file"
+gives you an adapter with MD Hold'em in it (Neo-Pool MD and SMS, MDMC and MSMC still work on it). Once it's proven,
+those changes go into MD-Link and `adapter-test/` is deleted (see `adapter-test/README-TEST.md`).
+
 ## Building
 
 SGDK 2.11, as for the other games: `build` (build.bat) or SGDK's `make` makes `out\rom.bin`. GitHub builds it too
