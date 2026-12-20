@@ -1,0 +1,1104 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MD Hold'em - online tables</title>
+<style>
+:root {
+  --felt: #0E3B24; --felt-lit: #17603A; --rail: #2A1A10; --rail-lit: #4A2C18;
+  --gold: #FFCC22; --ivory: #F4F1E6; --dim: #BDB8A6; --red: #DD2222; --blue: #3366CC;
+  --head: "Bahnschrift", "Bahnschrift SemiCondensed", "DIN Alternate", "Arial Narrow", sans-serif;
+  --body: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+html { background: var(--rail); }
+body { margin: 0; min-height: 100vh; padding: clamp(10px, 2.2vw, 26px); font: 16px/1.5 var(--body); color: var(--ivory);
+  background: repeating-linear-gradient(92deg, rgba(0,0,0,.10) 0 2px, transparent 2px 9px), linear-gradient(180deg, var(--rail-lit), var(--rail)); }
+.frame { max-width: 1180px; margin: 0 auto; border-radius: 22px; overflow: hidden;
+  background: radial-gradient(ellipse at 60% 40%, var(--felt-lit), var(--felt) 70%);
+  box-shadow: inset 0 0 0 3px rgba(0,0,0,.35), inset 0 18px 40px rgba(0,0,0,.35), 0 10px 30px rgba(0,0,0,.45); }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 26px 32px 10px; }
+h1 { margin: 0; font: 600 clamp(30px, 4.6vw, 50px)/1 var(--head); font-stretch: condensed; }
+h1 span { color: var(--gold); }
+.byline { color: var(--dim); font-size: 14px; }
+.conn { font: 500 15px var(--head); display: flex; align-items: center; gap: 8px; }
+.dot { width: 11px; height: 11px; border-radius: 50%; background: #777; box-shadow: 0 0 0 2px rgba(0,0,0,.25); display: inline-block; }
+.dot.on { background: #48D17A; } .dot.off { background: var(--red); }
+main { display: grid; grid-template-columns: minmax(280px, 360px) 1fr; gap: 26px; padding: 14px 32px 32px; }
+@media (max-width: 860px) { main { grid-template-columns: 1fr; padding: 10px 18px 22px; } header { padding: 20px 20px 6px; } }
+h2 { margin: 0 0 4px; font: 600 24px/1.15 var(--head); display: flex; gap: 12px; align-items: center; }
+h2 .num { width: 30px; height: 30px; border-radius: 50%; display: inline-grid; place-items: center; flex: none; font: 700 16px var(--head);
+  color: #1a1a1a; background: radial-gradient(circle at 35% 30%, #fff 0 20%, var(--ivory) 22%); }
+h3 { margin: 18px 0 6px; font: 600 18px var(--head); }
+p { margin: 6px 0 12px; } .quiet { color: var(--dim); font-size: 14px; }
+.panel { background: rgba(0,0,0,.22); border-radius: 14px; padding: 20px; margin-bottom: 18px; }
+label { display: block; font-size: 14px; color: var(--dim); margin: 12px 0 4px; }
+input, select { width: 100%; padding: 9px 11px; font: 16px var(--body); color: var(--ivory); background: rgba(0,0,0,.32);
+  border: 1px solid rgba(244,241,230,.25); border-radius: 8px; }
+input[type=checkbox] { width: auto; }
+.check { display: flex; gap: 8px; align-items: center; color: var(--ivory); font-size: 15px; margin-top: 14px; }
+input:focus-visible, select:focus-visible, button:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.row { display: flex; gap: 8px; align-items: end; } .row > * { flex: 1; }
+button { font: 600 16px var(--head); letter-spacing: .02em; padding: 10px 16px; border-radius: 999px; border: 0; cursor: pointer;
+  color: #1b1405; background: var(--gold); box-shadow: 0 2px 0 rgba(0,0,0,.35); }
+button.plain { background: transparent; color: var(--ivory); box-shadow: inset 0 0 0 1px rgba(244,241,230,.45); }
+button.red { background: var(--red); color: var(--ivory); }
+button.small { padding: 6px 12px; font-size: 14px; }
+button:disabled { opacity: .45; cursor: default; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+.note { margin-top: 12px; font-size: 14px; color: var(--dim); min-height: 1.5em; } .note.err { color: #FF9B8A; }
+.idline { font: 500 15px var(--head); margin-top: 10px; color: var(--dim); } .idline b { color: var(--ivory); letter-spacing: .06em; }
+details { margin-top: 14px; } summary { cursor: pointer; color: var(--dim); font: 500 15px var(--head); }
+.tables { display: grid; gap: 12px; }
+.tcard { background: rgba(0,0,0,.25); border-radius: 12px; padding: 14px 16px; display: grid; gap: 6px; }
+.tcard .tn { font: 600 20px var(--head); } .tcard .meta { color: var(--dim); font-size: 14px; }
+.empty { color: var(--dim); font-style: italic; }
+.plist { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
+.plist li { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: rgba(0,0,0,.18); padding: 6px 10px; border-radius: 8px; }
+.code { font: 600 15px var(--head); letter-spacing: .06em; color: var(--gold); }
+/* the live table */
+.felt { border-radius: 90px / 60px; background: radial-gradient(ellipse at 50% 45%, #1C7A48, #0E4A2A 72%); padding: 22px 18px;
+  box-shadow: inset 0 0 0 10px #3B2414, inset 0 0 0 13px #6A4426, 0 6px 18px rgba(0,0,0,.4); }
+.board { display: flex; justify-content: center; gap: 6px; min-height: 52px; margin: 6px 0; }
+.card { width: 38px; height: 52px; border-radius: 6px; background: #F4F4F0; color: #141418; display: grid; place-items: center;
+  font: 700 17px var(--head); box-shadow: 0 2px 3px rgba(0,0,0,.4); }
+.card.red { color: var(--red); } .card.back { background: repeating-linear-gradient(45deg, #2244AA 0 4px, #112266 4px 8px); }
+.pot { text-align: center; font: 600 18px var(--head); color: var(--gold); }
+.status { text-align: center; color: var(--ivory); min-height: 1.5em; }
+.seats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 12px; }
+@media (max-width: 600px) { .seats { grid-template-columns: repeat(2, 1fr); } }
+.seat { background: rgba(0,0,0,.28); border-radius: 10px; padding: 6px 8px; font-size: 14px; min-height: 64px; }
+.seat .nm { font: 600 15px var(--head); } .seat.turn { box-shadow: 0 0 0 2px var(--gold); } .seat.folded { opacity: .5; }
+.seat.me { background: rgba(51,102,204,.35); } .seat .chips { color: var(--gold); }
+.mine { display: flex; gap: 10px; align-items: center; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
+.mine .card { width: 50px; height: 68px; font-size: 22px; }
+.act { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; margin-top: 12px; align-items: center; }
+.act input { width: 110px; }
+.clock { font: 600 16px var(--head); color: var(--gold); }
+footer { text-align: center; color: var(--dim); font-size: 13px; padding: 0 20px 22px; }
+</style>
+</head>
+<body>
+<div class="frame">
+<header>
+  <div><h1>MD <span>HOLD'EM</span> &middot; online tables</h1><div class="byline">TSS Studios &middot; up to 8 Mega Drives through MD-Link</div></div>
+  <div class="conn"><span class="dot" id="dot"></span><span id="connText">connecting...</span></div>
+</header>
+<main>
+<section>
+  <div class="panel">
+    <h2><span class="num">1</span>You and your adapter</h2>
+    <label for="fName">Your name at the table (up to 5 letters)</label>
+    <input id="fName" maxlength="5" autocomplete="nickname" placeholder="ACE">
+    <div class="idline">Adapter <b id="aidText">-</b> &middot; <span id="aidState">-</span></div>
+    <p class="quiet" id="aidHint"></p>
+    <details id="dSetup">
+      <summary>Make my adapter file (Wi-Fi settings)</summary>
+      <p class="quiet">The same file works for every MD-Link game. Your Wi-Fi password goes into the file only: this page doesn't keep it or send it anywhere.</p>
+      <label for="fBoard">Your Pico</label>
+      <select id="fBoard"><option value="pico2w">Pico 2 W</option><option value="picow">Pico W (original)</option></select>
+      <label for="fSsid">Wi-Fi name</label><input id="fSsid" autocomplete="off">
+      <label for="fPass">Wi-Fi password</label><input id="fPass" type="password" autocomplete="off">
+      <label for="fCountry">Wi-Fi country</label><select id="fCountry"></select>
+      <label for="fWsec">Wi-Fi security</label><select id="fWsec"></select>
+      <label for="fFw">Firmware (only if this page can't find it next to itself)</label><input id="fFw" type="file" accept=".uf2">
+      <div class="actions"><button id="bMake">Make my adapter file</button></div>
+    </details>
+    <details>
+      <summary>More settings</summary>
+      <label for="fAid">Adapter code (ID and key: keep it to yourself)</label>
+      <input id="fAid" autocomplete="off" spellcheck="false">
+      <p class="quiet">The adapter code ties this page to your adapter. If you set the adapter up in the Neo-Pool MD Link page on this computer, it's already here. On another computer, copy the whole code into this box.</p>
+      <label for="fBroker">Message server</label><select id="fBroker"></select>
+    </details>
+    <div class="note" id="setupNote"></div>
+  </div>
+  <div class="panel quiet">
+    <h3>How it works</h3>
+    <p>One player opens a table: their adapter becomes the dealer and runs the game (it keeps going even with their Mega Drive switched off). Everyone else joins it here, then picks <b>ONLINE TABLE</b> on their Mega Drive. The host presses START to deal. Empty seats can have CPU players.</p>
+    <p>Your adapter needs the newest MD-Link firmware (with MD Hold'em in it): make the adapter file again, or update it over Wi-Fi from the Neo-Pool MD Link page.</p>
+    <p>No Mega Drive to hand? Choose <b>Play in this browser</b> to take a seat right here.</p>
+  </div>
+</section>
+<section>
+  <div class="panel" id="pTables">
+    <h2><span class="num">2</span>Tables</h2>
+    <div id="mine"></div>
+    <div id="tableList" class="tables"></div>
+    <details id="dOpen">
+      <summary>Open a table</summary>
+      <label for="oName">Table name</label><input id="oName" maxlength="12" value="FRIDAY NIGHT">
+      <div class="row">
+        <div><label for="oSeats">Seats</label><select id="oSeats"><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option selected>8</option></select></div>
+        <div><label for="oChips">Starting chips</label><select id="oChips"><option>500</option><option selected>1000</option><option>2000</option><option>5000</option><option>10000</option></select></div>
+      </div>
+      <div class="row">
+        <div><label for="oBlinds">Blinds</label><select id="oBlinds"><option value="5/10">5 / 10</option><option value="10/20" selected>10 / 20</option><option value="25/50">25 / 50</option><option value="50/100">50 / 100</option></select></div>
+        <div><label for="oEvery">Blinds double every</label><select id="oEvery"><option value="0">never</option><option value="5">5 hands</option><option value="10" selected>10 hands</option><option value="20">20 hands</option></select></div>
+      </div>
+      <div class="row">
+        <div><label for="oClock">Time to act</label><select id="oClock"><option value="0">no limit</option><option value="15">15 seconds</option><option value="30" selected>30 seconds</option><option value="60">60 seconds</option></select></div>
+        <div></div>
+      </div>
+      <label class="check"><input type="checkbox" id="oCpu" checked> Fill empty seats with CPU players</label>
+      <div class="actions"><button id="bOpen">Open the table</button></div>
+    </details>
+    <div class="note" id="tableNote"></div>
+  </div>
+  <div class="panel" id="pLive" hidden>
+    <h2 id="liveTitle">The table</h2>
+    <div class="felt">
+      <div class="pot" id="lvPot"></div>
+      <div class="board" id="lvBoard"></div>
+      <div class="status" id="lvStatus"></div>
+      <div class="seats" id="lvSeats"></div>
+    </div>
+    <div id="lvMine" class="mine" hidden></div>
+    <div id="lvAct" class="act" hidden>
+      <span class="clock" id="lvClock"></span>
+      <button class="red" id="aFold">Fold</button>
+      <button id="aCall">Check</button>
+      <input id="aAmt" type="number" min="0" step="10">
+      <button id="aRaise">Raise</button>
+      <button class="plain" id="aAll">All-in</button>
+    </div>
+  </div>
+</section>
+</main>
+<footer>MD Hold'em &middot; TSS Studios &middot; table messages pass through a free public server: names are public; cards and moves are signed and sealed.</footer>
+</div>
+<script id="core">
+/* ---- the page's logic, kept apart from the page so it can be tested (tests/web_test.mjs) ---- */
+var NPL = (function () {
+  /* the Neo-Pool MD Link page's core (theSEGAshop/Neo-Pool-MD, adapter/web/neopool_link.html): the link's security,
+   * the key exchange, the MQTT client and the adapter file, unchanged; then MD Hold'em's tables */
+  "use strict";
+  var PREFIX = "neopoolmd/v1/";
+  var BROKERS = {
+    emqx:   { name: "EMQX public (broker.emqx.io)", wss: "wss://broker.emqx.io:8084/mqtt", host: "broker.emqx.io", port: 1883 },
+    hivemq: { name: "HiveMQ public (broker.hivemq.com)", wss: "wss://broker.hivemq.com:8884/mqtt", host: "broker.hivemq.com", port: 1883 }
+  };
+  var enc = new TextEncoder(), dec = new TextDecoder();
+  function utf8(s) { return enc.encode(s); }
+  function rand(n, abc) {
+    var a = new Uint8Array(n), s = "";
+    crypto.getRandomValues(a);
+    for (var i = 0; i < n; i++) s += abc[a[i] % abc.length];
+    return s;
+  }
+  function newAdapterId() { return rand(8, "0123456789abcdef"); }
+  function newRoom() { return rand(10, "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"); }
+  function newUid() { return rand(12, "abcdefghijkmnpqrstuvwxyz23456789"); }
+  function randBytes(n) { var a = new Uint8Array(n); crypto.getRandomValues(a); return a; }
+  function toHex(u) { var s = ""; for (var i = 0; i < u.length; i++) s += (u[i] < 16 ? "0" : "") + u[i].toString(16); return s; }
+  function fromHex(h) { var u = new Uint8Array(h.length >> 1); for (var i = 0; i < u.length; i++) u[i] = parseInt(h.substr(2 * i, 2), 16); return u; }
+  function cat() {
+    var parts = Array.prototype.slice.call(arguments).map(function (x) { return typeof x === "string" ? utf8(x) : x; }), n = 0, at = 0;
+    parts.forEach(function (x) { n += x.length; });
+    var u = new Uint8Array(n); parts.forEach(function (x) { u.set(x, at); at += x.length; });
+    return u;
+  }
+  function be32(v) { return new Uint8Array([v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255]); }
+
+  /* ---- the link's message security: the same as adapter/npl_sec.c (read its header for the formats; the tests
+   * check the two against each other). SHA-256 and HMAC here are plain and synchronous, so the emulator's
+   * per-frame messages need no promises; only the pairing's key exchange (ECDH) uses the browser's crypto. ---- */
+  var SHA_K = new Uint32Array([
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5, 0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
+    0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174, 0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967, 0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
+    0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85, 0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3, 0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
+    0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2]);
+  function sha256(msg) {
+    var n = msg.length, total = ((n + 9 + 63) >> 6) << 6, p = new Uint8Array(total), w = new Uint32Array(64);
+    p.set(msg); p[n] = 0x80;
+    var bits = n * 8; for (var i = 0; i < 8; i++) p[total - 1 - i] = Math.floor(bits / Math.pow(2, 8 * i)) & 255;
+    var h = new Uint32Array([0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19]);
+    function ror(x, k) { return (x >>> k) | (x << (32 - k)); }
+    for (var o = 0; o < total; o += 64) {
+      for (i = 0; i < 16; i++) w[i] = (p[o + 4 * i] << 24) | (p[o + 4 * i + 1] << 16) | (p[o + 4 * i + 2] << 8) | p[o + 4 * i + 3];
+      for (i = 16; i < 64; i++) {
+        var s0 = ror(w[i - 15], 7) ^ ror(w[i - 15], 18) ^ (w[i - 15] >>> 3), s1 = ror(w[i - 2], 17) ^ ror(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+        w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+      }
+      var a = h[0], b = h[1], c = h[2], d = h[3], e = h[4], f = h[5], g = h[6], hh = h[7];
+      for (i = 0; i < 64; i++) {
+        var t1 = (hh + (ror(e, 6) ^ ror(e, 11) ^ ror(e, 25)) + ((e & f) ^ (~e & g)) + SHA_K[i] + w[i]) | 0;
+        var t2 = ((ror(a, 2) ^ ror(a, 13) ^ ror(a, 22)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+        hh = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+      }
+      h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += hh;
+    }
+    var out = new Uint8Array(32);
+    for (i = 0; i < 8; i++) { out[4 * i] = h[i] >>> 24; out[4 * i + 1] = h[i] >>> 16 & 255; out[4 * i + 2] = h[i] >>> 8 & 255; out[4 * i + 3] = h[i] & 255; }
+    return out;
+  }
+  function hmac(key) {                                     /* hmac(key, part, part...): parts are bytes or strings */
+    var k = new Uint8Array(64); k.set(key.length > 64 ? sha256(key) : key);
+    var ip = new Uint8Array(64), op = new Uint8Array(64);
+    for (var i = 0; i < 64; i++) { ip[i] = k[i] ^ 0x36; op[i] = k[i] ^ 0x5c; }
+    var msg = cat.apply(null, Array.prototype.slice.call(arguments, 1));
+    return sha256(cat(op, sha256(cat(ip, msg))));
+  }
+  function same(a, b) { if (!a || !b || a.length !== b.length) return false; var d = 0; for (var i = 0; i < a.length; i++) d |= a[i] ^ b[i]; return d === 0; }
+  var lastCtr = 0;
+  var giftRooms = {};              /* rooms this page made for sending rewards: not pairings (the lobby ignores them) */
+  function nextCtr() { lastCtr = Math.max(Math.floor(Date.now() / 1000), lastCtr + 1); return lastCtr; }   /* the page's clock, never twice */
+  var Sec = {
+    ROOM_TAG: 12,
+    ctlSeal: function (key, id, ctr, nonce, room, rk) {
+      room = room || ""; var pt = cat(new Uint8Array([room.length]), room, room ? rk : new Uint8Array(0));
+      var head = cat(new Uint8Array([75, 1]), be32(ctr), nonce);
+      for (var off = 0, blk = 0; off < pt.length; off += 32, blk++) {
+        var ks = hmac(key, "NPLE", head.subarray(1), new Uint8Array([blk]));
+        for (var i = 0; i < 32 && off + i < pt.length; i++) pt[off + i] ^= ks[i];
+      }
+      var body = cat(head, pt);
+      return cat(body, hmac(key, "NPLT", id, body).subarray(0, 16));
+    },
+    ctlOpen: function (key, id, m) {                       /* {ctr, room, rk} or null */
+      if (!m || m.length < 31 || m.length > 79 || m[0] !== 75 || m[1] !== 1) return null;
+      var body = m.subarray(0, m.length - 16);
+      if (!same(hmac(key, "NPLT", id, body).subarray(0, 16), m.subarray(m.length - 16))) return null;
+      var pt = m.slice(14, m.length - 16), head = m.subarray(0, 14);
+      for (var off = 0, blk = 0; off < pt.length; off += 32, blk++) {
+        var ks = hmac(key, "NPLE", head.subarray(1), new Uint8Array([blk]));
+        for (var i = 0; i < 32 && off + i < pt.length; i++) pt[off + i] ^= ks[i];
+      }
+      var rn = pt[0];
+      if (rn > 16 || pt.length !== 1 + rn + (rn ? 32 : 0)) return null;
+      var room = dec.decode(pt.subarray(1, 1 + rn));
+      if (rn && !/^[A-Z0-9]+$/.test(room)) return null;
+      return { ctr: ((m[2] << 24) | (m[3] << 16) | (m[4] << 8) | m[5]) >>> 0, room: room, rk: rn ? pt.slice(1 + rn) : null };
+    },
+    ack: function (key, id, ctr, room) { var c = be32(ctr); return cat(new Uint8Array([65, 1]), c, hmac(key, "NPLA", id, c, room || "").subarray(0, 16)); },
+    roomTag: function (rk, sender, m) { return hmac(rk, "NPLR", sender, m).subarray(0, 12); },
+    roomSign: function (rk, sender, m) { return cat(m, Sec.roomTag(rk, sender, m)); },
+    roomOpen: function (rk, sender, w) {                   /* the message without its tag, or null */
+      if (!rk || !w || w.length <= 12) return null;
+      var m = w.subarray(0, w.length - 12);
+      return same(Sec.roomTag(rk, sender, m), w.subarray(w.length - 12)) ? m.slice() : null;
+    }
+  };
+
+  /* ---- the pairing's key exchange: each browser has one ECDH key (P-256) of its own, kept in its storage. The
+   * challenger sends a commitment (a hash of its public key) with the challenge, the other player answers with
+   * their public key, then the challenger reveals its own: a server in the middle can't pick keys that make the
+   * two players' check codes agree. Both sides get the same shared secret, and from it the room key (one per
+   * room) and the check code ("CUE 7 RACK") the players can read out to each other. ---- */
+  var CODE_WORDS = ["CUE", "RACK", "BALL", "SPOT", "BREAK", "POCKET", "RAIL", "CHALK", "BANK", "KISS", "DRAW", "SCREW", "SPIN", "SAFE", "SHOT", "TABLE",
+                    "CLOTH", "BAIZE", "FRAME", "RUN", "SNOOKER", "MASSE", "JUMP", "STRIPE", "SOLID", "EIGHT", "NINE", "BLACK", "RED", "YELLOW", "BLUE", "GREEN",
+                    "PINK", "BROWN", "WHITE", "CORNER", "MIDDLE", "LAG", "PUSH", "FOUL", "SCRATCH", "TIP", "FERRULE", "BUTT", "BRIDGE", "REST", "SPIDER", "SWAN",
+                    "LEGEND", "HUSTLE", "CLEAR", "DOUBLE", "PLANT", "SET", "COMBO", "NAP", "SLATE", "DIAMOND", "APEX", "TRIANGLE", "LEAVE", "STUN", "ROLL", "DROP"];
+  function b64u(u) { var s = ""; for (var i = 0; i < u.length; i++) s += String.fromCharCode(u[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); }
+  function unb64u(s) { var b = atob(String(s).replace(/-/g, "+").replace(/_/g, "/")), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  var EC = { name: "ECDH", namedCurve: "P-256" };
+  var Keys = {
+    ok: function () { return !!(typeof crypto !== "undefined" && crypto.subtle); },
+    make: function () {                                    /* {pub, priv, jwk}: jwk is what the page stores */
+      return crypto.subtle.generateKey(EC, true, ["deriveBits"]).then(function (kp) {
+        return Promise.all([crypto.subtle.exportKey("raw", kp.publicKey), crypto.subtle.exportKey("jwk", kp.privateKey)])
+          .then(function (r) { return { pub: b64u(new Uint8Array(r[0])), priv: kp.privateKey, jwk: r[1] }; });
+      });
+    },
+    load: function (jwk) {
+      var pubJwk = { kty: jwk.kty, crv: jwk.crv, x: jwk.x, y: jwk.y, ext: true };
+      return Promise.all([crypto.subtle.importKey("jwk", jwk, EC, true, ["deriveBits"]), crypto.subtle.importKey("jwk", pubJwk, EC, true, [])])
+        .then(function (r) { return crypto.subtle.exportKey("raw", r[1]).then(function (raw) { return { pub: b64u(new Uint8Array(raw)), priv: r[0], jwk: jwk }; }); });
+    },
+    commit: function (pub) { return toHex(sha256(utf8("NPL1 commit " + pub))).slice(0, 32); },
+    derive: function (priv, peerPub, room) {               /* {rk, code} */
+      var raw; try { raw = unb64u(peerPub); } catch (e) { return Promise.reject(new Error("bad key")); }
+      if (raw.length !== 65 || raw[0] !== 4) return Promise.reject(new Error("bad key"));
+      return crypto.subtle.importKey("raw", raw, EC, false, []).then(function (pk) {
+        return crypto.subtle.deriveBits({ name: "ECDH", public: pk }, priv, 256);
+      }).then(function (bits) {
+        var shared = new Uint8Array(bits), c = sha256(cat("NPL1 code ", shared));
+        return { rk: sha256(cat("NPL1 room ", shared, room)),
+                 code: CODE_WORDS[c[0] & 63] + " " + (c[1] % 10) + " " + CODE_WORDS[c[2] & 63] };
+      });
+    }
+  };
+
+  /* ---- a small MQTT 3.1.1 client over a WebSocket ---- */
+  function topicMatch(filter, topic) {
+    var f = filter.split("/"), t = topic.split("/");
+    for (var i = 0; i < f.length; i++) {
+      if (f[i] === "#") return true;
+      if (i >= t.length) return false;
+      if (f[i] !== "+" && f[i] !== t[i]) return false;
+    }
+    return f.length === t.length;
+  }
+  function Mqtt(WS) {
+    this.WS = WS; this.ws = null; this.buf = new Uint8Array(0); this.pid = 1; this.connected = false;
+    this.onconnect = function () {}; this.onclose = function () {}; this.onmessage = function () {};
+  }
+  function lenBytes(n) { var o = []; do { var b = n % 128; n = Math.floor(n / 128); o.push(n > 0 ? b | 128 : b); } while (n > 0); return o; }
+  function str(s) { var b = typeof s === "string" ? utf8(s) : s; return [b.length >> 8, b.length & 255].concat(Array.from(b)); }
+  function packet(type, body) { return new Uint8Array([type].concat(lenBytes(body.length), body)); }
+  Mqtt.prototype.connect = function (url, o) {
+    var self = this;
+    var ws = this.ws = new this.WS(url, "mqtt");
+    ws.binaryType = "arraybuffer";
+    ws.onopen = function () {
+      var flags = 0x02, body = [0, 4, 77, 81, 84, 84, 4];
+      if (o.will) flags |= 0x04 | ((o.will.qos || 0) << 3) | (o.will.retain ? 0x20 : 0);
+      body.push(flags, (o.keepalive || 30) >> 8, (o.keepalive || 30) & 255);
+      body = body.concat(str(o.clientId));
+      if (o.will) body = body.concat(str(o.will.topic), str(typeof o.will.payload === "string" ? utf8(o.will.payload) : o.will.payload));
+      ws.send(packet(0x10, body));
+      self.ping = setInterval(function () { if (self.connected) self.raw(new Uint8Array([0xC0, 0])); }, ((o.keepalive || 30) * 1000) / 2);
+    };
+    ws.onmessage = function (ev) {
+      var d = new Uint8Array(ev.data), b = new Uint8Array(self.buf.length + d.length);
+      b.set(self.buf); b.set(d, self.buf.length); self.buf = b;
+      self.parse();
+    };
+    ws.onclose = function () { clearInterval(self.ping); var was = self.connected; self.connected = false; self.onclose(was); };
+    ws.onerror = function () {};
+  };
+  Mqtt.prototype.raw = function (p) { try { if (this.ws && this.ws.readyState === 1) this.ws.send(p); } catch (e) {} };
+  Mqtt.prototype.parse = function () {
+    for (;;) {
+      var b = this.buf; if (b.length < 2) return;
+      var mul = 1, len = 0, i = 1, c;
+      do { if (i >= b.length) return; c = b[i++]; len += (c & 127) * mul; mul *= 128; } while (c & 128);
+      if (b.length < i + len) return;
+      var type = b[0] >> 4, flags = b[0] & 15, body = b.subarray(i, i + len);
+      this.buf = b.slice(i + len);
+      if (type === 2) { if (body[1] === 0) { this.connected = true; this.onconnect(); } else this.ws.close(); }
+      else if (type === 3) {
+        var tl = (body[0] << 8) | body[1], topic = dec.decode(body.subarray(2, 2 + tl)), at = 2 + tl, qos = (flags >> 1) & 3;
+        if (qos > 0) { this.raw(new Uint8Array([0x40, 2, body[at], body[at + 1]])); at += 2; }
+        this.onmessage(topic, body.slice(at), (flags & 1) === 1);
+      }
+    }
+  };
+  Mqtt.prototype.subscribe = function (filter) {
+    var id = this.pid = (this.pid % 65535) + 1;
+    this.raw(packet(0x82, [id >> 8, id & 255].concat(str(filter), [0])));
+  };
+  Mqtt.prototype.unsubscribe = function (filter) {
+    var id = this.pid = (this.pid % 65535) + 1;
+    this.raw(packet(0xA2, [id >> 8, id & 255].concat(str(filter))));
+  };
+  Mqtt.prototype.publish = function (topic, payload, retain) {
+    var p = typeof payload === "string" ? utf8(payload) : (payload || new Uint8Array(0));
+    this.raw(packet(0x30 | (retain ? 1 : 0), str(topic).concat(Array.from(p))));
+  };
+  Mqtt.prototype.close = function (clean) {
+    if (clean) this.raw(new Uint8Array([0xE0, 0]));
+    try { this.ws.close(); } catch (e) {}
+  };
+
+  /* ---- the adapter's settings block and its UF2 (adapter/pico/config.h) ---- */
+  var CONFIG_MAGIC = 0x414C504E, CONFIG_VERSION = 3, FLASH = 0x10000000, CONFIG_SIZE = 220;
+  var RP2350_ARM_S = 0xE48BFF59, RP2040 = 0xE48BFF56, ABSOLUTE = 0xE48BFF57;
+  /* the boards: each has its own firmware build (both made by the GitHub workflow) and its own flash size, and the
+     settings go in the last 4 KB of it (config.h) */
+  var BOARDS = {
+    pico2w: { name: "Pico 2 W", fam: RP2350_ARM_S, flash: 4 * 1024 * 1024, fw: "npl_adapter.uf2", drive: "RP2350" },
+    picow:  { name: "Pico W", fam: RP2040, flash: 2 * 1024 * 1024, fw: "npl_adapter_picow.uf2", drive: "RPI-RP2" }
+  };
+  function configAddr(board) { return FLASH + (BOARDS[board] || BOARDS.pico2w).flash - 4096; }
+  var CONFIG_ADDR = configAddr("pico2w");
+  var WSEC = [["0", "Automatic (recommended)"], ["1", "WPA2 only"], ["2", "WPA3 only"]];   /* config.h WSEC_* */
+  /* the Wi-Fi countries the adapter's driver knows (same codes as NPL_COUNTRY_CODES in adapter/pico/config.h);
+     XX = worldwide. Written at byte 5 of the settings block. */
+  var COUNTRIES = [["XX", "Other / worldwide"], ["GB", "United Kingdom"], ["US", "United States"], ["CA", "Canada"], ["AU", "Australia"],
+    ["NZ", "New Zealand"], ["DE", "Germany"], ["FR", "France"], ["ES", "Spain"], ["IT", "Italy"], ["NL", "Netherlands"], ["BE", "Belgium"],
+    ["AT", "Austria"], ["CH", "Switzerland"], ["SE", "Sweden"], ["NO", "Norway"], ["DK", "Denmark"], ["FI", "Finland"], ["PL", "Poland"],
+    ["PT", "Portugal"], ["CZ", "Czech Republic"], ["GR", "Greece"], ["HU", "Hungary"], ["TR", "Turkey"], ["ZA", "South Africa"],
+    ["JP", "Japan"], ["KR", "South Korea"], ["CN", "China"], ["HK", "Hong Kong"], ["TW", "Taiwan"], ["SG", "Singapore"], ["IN", "India"],
+    ["BR", "Brazil"], ["MX", "Mexico"]];
+  function countryOk(c) { return COUNTRIES.some(function (x) { return x[0] === c; }); }
+  function configBlock(c) {
+    var b = new Uint8Array(256).fill(0xFF), v = new DataView(b.buffer);
+    b.fill(0, 0, CONFIG_SIZE);
+    v.setUint32(0, CONFIG_MAGIC, true); b[4] = CONFIG_VERSION;
+    var cc = String(c.country || "XX").toUpperCase(); if (!countryOk(cc)) cc = "XX";
+    b[5] = cc.charCodeAt(0); b[6] = cc.charCodeAt(1);      /* b[7] stays 0: NUL */
+    function put(off, n, s) { var u = utf8(s || ""); b.set(u.subarray(0, n - 1), off); }
+    put(8, 33, c.ssid); put(41, 65, c.pass); put(106, 64, c.broker);
+    v.setUint16(170, c.port || 1883, true);
+    put(172, 9, c.id); put(181, 17, c.name);
+    b[198] = c.wsec >= 0 && c.wsec <= 2 ? c.wsec | 0 : 0;
+    if (c.key) b.set(c.key.subarray(0, 16), 200);            /* the adapter key */
+    var sum = 0; for (var i = 0; i < 216; i++) sum = (sum + b[i]) >>> 0;
+    v.setUint32(216, sum, true);
+    return b;
+  }
+  var UF2_M0 = 0x0A324655, UF2_M1 = 0x9E5D5157, UF2_END = 0x0AB16F30, UF2_FAMILY = 0x2000;
+  function uf2Blocks(data) {
+    if (data.length % 512) throw new Error("That isn't a UF2 file.");
+    var out = [];
+    for (var o = 0; o < data.length; o += 512) {
+      var v = new DataView(data.buffer, data.byteOffset + o, 512);
+      if (v.getUint32(0, true) !== UF2_M0 || v.getUint32(4, true) !== UF2_M1 || v.getUint32(508, true) !== UF2_END) throw new Error("That isn't a UF2 file.");
+      var size = v.getUint32(16, true);
+      out.push({ flags: v.getUint32(8, true), addr: v.getUint32(12, true), size: size, no: v.getUint32(20, true),
+                 num: v.getUint32(24, true), fam: v.getUint32(28, true), data: data.slice(o + 32, o + 32 + size) });
+    }
+    return out;
+  }
+  function uf2Pack(blocks) {
+    var out = new Uint8Array(blocks.length * 512);
+    blocks.forEach(function (b, k) {
+      var v = new DataView(out.buffer, k * 512, 512);
+      v.setUint32(0, UF2_M0, true); v.setUint32(4, UF2_M1, true); v.setUint32(8, b.flags, true); v.setUint32(12, b.addr, true);
+      v.setUint32(16, b.data.length, true); v.setUint32(20, b.no, true); v.setUint32(24, b.num, true); v.setUint32(28, b.fam, true);
+      out.set(b.data, k * 512 + 32); v.setUint32(508, UF2_END, true);
+    });
+    return out;
+  }
+  /* The Pico 2 W's file has the two-slot layout for updates over Wi-Fi (adapter/pico/make_ab_uf2.py): every block is
+     "absolute" (written where it says): the partition table at the start, the firmware in slot A. The settings
+     block goes in as an absolute block too. An older file (RP2350 blocks from 0x10000000, no layout) still works
+     the old way. Blocks flagged as extensions (the boot ROM's "ignore me" blocks) are kept in front as they are. */
+  var SLOT_A = 0x2000, SLOT_SIZE = 1536 * 1024;              /* adapter/npl_ota.h OTA_SLOT_A, OTA_SLOT_SIZE */
+  function isExt(b) { return (b.flags & 0x8000) !== 0; }
+  function hasLayout(blocks) { return blocks.some(function (b) { return b.fam === ABSOLUTE && !isExt(b) && b.addr === FLASH; }); }
+  function buildUf2(firmware, page, board) {
+    var bd = BOARDS[board] || BOARDS.pico2w, fam = bd.fam, at = configAddr(board), blocks = uf2Blocks(firmware);
+    if (fam === RP2350_ARM_S && hasLayout(blocks)) fam = ABSOLUTE;
+    if (!blocks.some(function (b) { return (b.flags & UF2_FAMILY) && b.fam === fam; })) {
+      var other = fam === RP2040 ? BOARDS.pico2w : BOARDS.picow;
+      throw new Error(blocks.some(function (b) { return b.fam === other.fam || (other.fam === RP2350_ARM_S && hasLayout(blocks)); }) ?
+        "That firmware is for the " + other.name + ", not the " + bd.name + ". Use " + bd.fw + "." : "That firmware isn't for the " + bd.name + ". Use " + bd.fw + ".");
+    }
+    var main = blocks.filter(function (b) { return b.fam === fam && !(fam === ABSOLUTE && isExt(b)) && !(b.addr >= at && b.addr < at + 4096); });
+    if (!main.length) throw new Error("That UF2 has no firmware in it.");
+    if (Math.max.apply(null, main.map(function (b) { return b.addr + b.size; })) > at) throw new Error("That firmware is too big for the adapter.");
+    main.push({ flags: UF2_FAMILY, addr: at, size: 256, no: 0, num: 0, fam: fam, data: page });
+    main.forEach(function (b, i) { b.no = i; b.num = main.length; });
+    return uf2Pack(blocks.filter(function (b) { return main.indexOf(b) < 0 && !(b.fam === fam && b.addr >= at && b.addr < at + 4096); }).concat(main));
+  }
+  /* the firmware image a Wi-Fi update sends: slot A's part of the layout file (or an older file's blocks from
+     0x10000000), and the build name the firmware carries ("NPL-BUILD:<build>", adapter/pico/main.c) */
+  function fwImage(file) {
+    var blocks = uf2Blocks(file), base, fam;
+    if (hasLayout(blocks)) { base = FLASH + SLOT_A; fam = ABSOLUTE; }
+    else if (blocks.some(function (b) { return b.fam === RP2350_ARM_S; })) { base = FLASH; fam = RP2350_ARM_S; }
+    else throw new Error("That firmware isn't for the Pico 2 W: only a Pico 2 W can be updated over Wi-Fi.");
+    var mine = blocks.filter(function (b) { return b.fam === fam && !isExt(b) && b.addr >= base && b.addr < base + SLOT_SIZE; });
+    if (!mine.length) throw new Error("That UF2 has no firmware in it.");
+    var end = Math.max.apply(null, mine.map(function (b) { return b.addr + b.size; })) - base, img = new Uint8Array(end).fill(0xFF);
+    mine.forEach(function (b) { img.set(b.data, b.addr - base); });
+    var tag = utf8("NPL-BUILD:"), build = "";
+    outer: for (var i = 0; i + tag.length < img.length; i++) {
+      for (var k = 0; k < tag.length; k++) if (img[i + k] !== tag[k]) continue outer;
+      for (var j = i + tag.length; j < img.length && img[j] && build.length < 23; j++) build += String.fromCharCode(img[j]);
+      break;
+    }
+    return { image: img, build: build || "unknown" };
+  }
+
+  /* =====================================================================================================
+   * MD Hold'em: online tables on MD-Link (the adapter's side: MD-Link's mdhe.c; the formats: mdhe_proto.h).
+   * The page that opens a table makes its room and room key, hands its own adapter the dealer's settings, and
+   * sits each joining player down: a key exchange with that player's page (the same commitment and ECDH as
+   * Neo-Pool's pairing) gives the two pages a secret only they know; from it come the player's seat key (which
+   * only the dealer's adapter and the player's adapter or page know) and the wrapping for the table's room key.
+   * ===================================================================================================== */
+  var HE = {
+    SEATS: 8, NAME: 5, TNAME: 12, T_HEAD: 29, T_SEAT: 13, T_STATUS: 133, I_LEN: 63,
+    ROLE_NONE: 0, ROLE_DEALER: 1, ROLE_SEAT: 2,
+    ACT_FOLD: 0, ACT_CALL: 1, ACT_RAISE: 2, ACT_ALLIN: 3,
+    TS_WAITING: 0, TS_PLAYING: 1, TS_OVER: 2,
+    R_TAKEN: 1, R_HUMAN: 2, R_AWAY: 4, R_CPU: 8, R_DEALER: 16,
+    P_IN: 1, P_FOLDED: 2, P_ALLIN: 4
+  };
+  function put3(a, v) { a.push((v >>> 16) & 255, (v >>> 8) & 255, v & 255); }
+  function get3(p, o) { return (p[o] << 16) | (p[o + 1] << 8) | p[o + 2]; }
+  function fixed(s, n) { var u = new Uint8Array(n), b = utf8(String(s || "")); u.set(b.subarray(0, n)); return u; }
+  function cleanName(s, n) { return String(s || "").toUpperCase().replace(/[^A-Z0-9 !?.\-']/g, "").trim().slice(0, n); }
+
+  /* the table control message (adapter/<id>/table): sealed like the room's, with labels MHTE / MHTT */
+  function tblSeal(key, id, ctr, nonce, pt) {
+    var head = cat(new Uint8Array([81, 1]), be32(ctr), nonce), p = pt.slice();
+    for (var off = 0, blk = 0; off < p.length; off += 32, blk++) {
+      var ks = hmac(key, "MHTE", head.subarray(1), new Uint8Array([blk]));
+      for (var i = 0; i < 32 && off + i < p.length; i++) p[off + i] ^= ks[i];
+    }
+    var body = cat(head, p);
+    return cat(body, hmac(key, "MHTT", id, body).subarray(0, 16));
+  }
+  function tblOpen(key, id, m) {                           /* {ctr, pt} or null (the tests) */
+    if (!m || m.length < 31 || m[0] !== 81 || m[1] !== 1) return null;
+    var body = m.subarray(0, m.length - 16);
+    if (!same(hmac(key, "MHTT", id, body).subarray(0, 16), m.subarray(m.length - 16))) return null;
+    var p = m.slice(14, m.length - 16), head = m.subarray(0, 14);
+    for (var off = 0, blk = 0; off < p.length; off += 32, blk++) {
+      var ks = hmac(key, "MHTE", head.subarray(1), new Uint8Array([blk]));
+      for (var i = 0; i < 32 && off + i < p.length; i++) p[off + i] ^= ks[i];
+    }
+    return { ctr: ((m[2] << 24) | (m[3] << 16) | (m[4] << 8) | m[5]) >>> 0, pt: p };
+  }
+  /* t: { name, seats, chips, sb, bb, clock, every, cpu, host (name), mySeat, players: [{ seat, aid, key (16 bytes), name }] } */
+  function dealerPlain(t) {
+    var a = [HE.ROLE_DEALER, t.mySeat | 0];
+    a = a.concat(Array.from(fixed(t.name, 12)));
+    a.push(t.seats | 0); put3(a, t.chips | 0);
+    a.push((t.sb >> 8) & 255, t.sb & 255, (t.bb >> 8) & 255, t.bb & 255, t.clock | 0, t.every | 0, t.cpu ? 1 : 0);
+    a = a.concat(Array.from(fixed(t.host, 5)));
+    a.push(t.players.length);
+    t.players.forEach(function (p) { a.push(p.seat); a = a.concat(Array.from(utf8(p.aid)), Array.from(p.key), Array.from(fixed(p.name, 5))); });
+    return new Uint8Array(a);
+  }
+  function seatPlain(seat, dealerAid, seatKey) { return cat(new Uint8Array([HE.ROLE_SEAT, seat]), dealerAid, seatKey); }
+  function nonePlain() { return new Uint8Array([HE.ROLE_NONE, 0]); }
+
+  /* the two pages' secret -> the seat key, and the table's room key wrapped for that player */
+  function seatSecrets(shared) {
+    return { seatKey: hmac(shared, "MHE1 seat").subarray(0, 16), wrap: hmac(shared, "MHE1 wrap") };
+  }
+  function wrapRoomKey(shared, room, rk) {
+    var s = seatSecrets(shared), box = new Uint8Array(32);
+    for (var i = 0; i < 32; i++) box[i] = rk[i] ^ s.wrap[i];
+    return { box: toHex(box), tag: toHex(hmac(shared, "MHE1 tag", room, rk).subarray(0, 16)) };
+  }
+  function unwrapRoomKey(shared, room, boxHex, tagHex) {
+    var s = seatSecrets(shared), box = fromHex(boxHex), rk = new Uint8Array(32);
+    if (box.length !== 32) return null;
+    for (var i = 0; i < 32; i++) rk[i] = box[i] ^ s.wrap[i];
+    return same(hmac(shared, "MHE1 tag", room, rk).subarray(0, 16), fromHex(tagHex)) ? rk : null;
+  }
+
+  /* private room messages (seat key) */
+  function tag8(key, label, who, m) { return hmac(key, label, who, m).subarray(0, 8); }
+  function cardPad(key, room, seat, hand) { return hmac(key, "MHEC", room, new Uint8Array([seat, (hand >> 8) & 255, hand & 255])).subarray(0, 2); }
+  function openCards(key, room, dealer, m, mySeat) {        /* 'H' 'P' -> {hand, c0, c1} or null */
+    if (m.length !== 15 || m[0] !== 72 || m[1] !== 80 || m[2] !== mySeat) return null;
+    if (!same(tag8(key, "MHEP", dealer, m.subarray(0, 7)), m.subarray(7))) return null;
+    var hand = (m[3] << 8) | m[4], pad = cardPad(key, room, mySeat, hand), c0 = m[5] ^ pad[0], c1 = m[6] ^ pad[1];
+    return c0 < 52 && c1 < 52 && c0 !== c1 ? { hand: hand, c0: c0, c1: c1 } : null;
+  }
+  function actionMsg(key, me, seat, turn, act, amount) {
+    var m = new Uint8Array([72, 65, seat, (turn >> 8) & 255, turn & 255, act, (amount >>> 16) & 255, (amount >>> 8) & 255, amount & 255]);
+    return cat(m, tag8(key, "MHEA", me, m));
+  }
+  function beatMsg(key, me, seat, here, hand) {
+    var m = new Uint8Array([72, 66, seat, here ? 1 : 0, (hand >> 8) & 255, hand & 255]);
+    return cat(m, tag8(key, "MHEB", me, m));
+  }
+  function parseTable(m) {                                 /* the 'T' bytes (after 'H' 'T') */
+    if (m.length < HE.T_STATUS) return null;
+    var t = { turn: (m[0] << 8) | m[1], hand: (m[2] << 8) | m[3], street: m[4] & 7, over: !!(m[4] & 128), showdown: !!(m[4] & 64),
+              state: m[5], dealer: m[6], current: m[7], clock: m[8], pot: get3(m, 9), curBet: get3(m, 12), minRaise: get3(m, 15),
+              sb: get3(m, 18), bb: get3(m, 21), board: [], seats: [], status: "" };
+    for (var i = 0; i < 5; i++) if (m[24 + i] < 52) t.board.push(m[24 + i]);
+    for (var s = 0; s < 8; s++) {
+      var o = HE.T_HEAD + s * HE.T_SEAT;
+      t.seats.push({ chips: get3(m, o), bet: get3(m, o + 3), won: get3(m, o + 6), act: m[o + 9], flags: m[o + 10],
+                     cards: m[o + 11] < 52 ? [m[o + 11], m[o + 12]] : null });
+    }
+    t.status = dec.decode(m.subarray(HE.T_STATUS)).replace(/\u0000.*$/, "");
+    return t;
+  }
+  function parseRoster(m) {
+    if (m.length !== HE.I_LEN) return null;
+    var r = { name: dec.decode(m.subarray(0, 12)).replace(/\u0000.*$/, ""), seats: m[12], state: m[13], dealerSeat: m[14], list: [] };
+    for (var s = 0; s < 8; s++) {
+      var o = 15 + s * 6;
+      r.list.push({ flags: m[o], name: dec.decode(m.subarray(o + 1, o + 6)).replace(/\u0000.*$/, "") });
+    }
+    return r;
+  }
+  var RANKS = "23456789TJQKA", SUITS = ["\u2660", "\u2665", "\u2666", "\u2663"];
+  function cardText(c) { return c == null || c >= 52 ? "" : (c % 13 === 8 ? "10" : RANKS[c % 13]) + SUITS[Math.floor(c / 13)]; }
+  var ACT_NAMES = ["", "SB", "BB", "CHECK", "CALL", "BET", "RAISE", "ALL-IN", "FOLD", "WIN", "OUT"];
+
+  /* ---- the Hold'em lobby: tables, players joining, adapters told ----
+   * o: { WebSocket, url, uid, name, aid, akey (16 bytes), ident ({pub, priv}), web (true: this browser plays the seat itself,
+   *      with its own virtual adapter id o.vaid), store ({get(k), set(k, v)}), onchange, onevent } */
+  var HPREFIX = PREFIX + "holdem/";
+  function HoldemLobby(o) {
+    this.o = o; this.WS = o.WebSocket; this.now = o.now || Date.now;
+    this.uid = o.uid; this.name = cleanName(o.name, 5) || "P1"; this.aid = o.aid; this.akey = o.akey; this.ident = o.ident;
+    this.store = o.store || { get: function () { return null; }, set: function () {} };
+    this.tables = new Map();                 /* host uid -> { name, host, t (summary), seen } */
+    this.host = null;                        /* our table, if we opened one (kept in storage) */
+    this.seat = null;                        /* our seat at someone's table (kept in storage) */
+    this.pending = new Map();                /* host: uid -> { name, aid, web, c, seat, room } joins under way */
+    this.asking = null;                      /* joiner: { host, tid, web, until } */
+    this.live = { T: null, I: null, cards: null, from: "", at: 0 };
+    this.adapterOnline = "unknown";
+    this.onchange = o.onchange || function () {}; this.onevent = o.onevent || function () {};
+    this.timers = [];
+    try { this.host = JSON.parse(this.store.get("host") || "null"); } catch (e) {}
+    try { this.seat = JSON.parse(this.store.get("seat") || "null"); } catch (e) {}
+  }
+  HoldemLobby.prototype.t = function (k) { return HPREFIX + k; };
+  HoldemLobby.prototype.a = function (k) { return PREFIX + k; };
+  HoldemLobby.prototype.save = function () {
+    this.store.set("host", JSON.stringify(this.host)); this.store.set("seat", JSON.stringify(this.seat));
+  };
+  HoldemLobby.prototype.start = function () {
+    var self = this;
+    this.stopped = false;
+    var m = this.m = new Mqtt(this.WS);
+    m.onconnect = function () {
+      self.connected = true; self.retry = 1000;
+      m.subscribe(self.t("lobby/+"));
+      m.subscribe(self.t("inbox/" + self.uid));
+      if (self.aid) m.subscribe(self.a("adapter/" + self.aid + "/status"));
+      self.watchRoom();
+      self.announce();
+      if (self.host) self.tellHostAdapter();               /* (retained anyway; this refreshes after a new firmware) */
+      self.onchange();
+    };
+    m.onclose = function () {
+      self.connected = false; self.onchange();
+      if (!self.stopped) self.timers.push(setTimeout(function () { self.start(); }, self.retry = Math.min((self.retry || 1000) * 2, 30000)));
+    };
+    m.onmessage = function (topic, p, retained) { self.got(topic, p, retained); };
+    m.connect(this.o.url, { clientId: "mdhe-web-" + this.uid + "-" + rand(4, "0123456789abcdef"), keepalive: 30,
+                            will: { topic: this.t("lobby/" + this.uid), payload: "", retain: true } });
+    if (!this.ticking) {
+      this.ticking = true;
+      this.timers.push(setInterval(function () { if (self.connected) self.announce(); self.prune(); }, 30000));
+      this.timers.push(setInterval(function () { self.webTick(); }, 250));
+    }
+  };
+  HoldemLobby.prototype.stop = function () {
+    this.stopped = true;
+    this.timers.forEach(function (t) { clearTimeout(t); clearInterval(t); });
+    this.timers = []; this.ticking = false;
+    if (this.m) { if (this.connected) this.m.publish(this.t("lobby/" + this.uid), "", true); this.m.close(true); }
+  };
+  HoldemLobby.prototype.summary = function () {
+    var h = this.host; if (!h) return null;
+    return { id: h.tid, name: h.s.name, seats: h.s.seats, chips: h.s.chips, sb: h.s.sb, bb: h.s.bb, clock: h.s.clock, cpu: h.s.cpu ? 1 : 0,
+             taken: 1 + Object.keys(h.players).length, open: !h.closed };
+  };
+  HoldemLobby.prototype.announce = function () {
+    if (!this.m || !this.connected) return;
+    this.m.publish(this.t("lobby/" + this.uid), JSON.stringify({ v: 1, n: this.name, t: this.summary(), at: this.seat ? this.seat.tid : "", ts: this.now() }), true);
+  };
+  HoldemLobby.prototype.prune = function () {
+    var cut = this.now() - 95000, self = this, changed = false;
+    this.tables.forEach(function (t, u) { if (t.seen < cut) { self.tables.delete(u); changed = true; } });
+    if (this.asking && this.now() > this.asking.until) { this.asking = null; this.onevent("joinFailed"); changed = true; }
+    if (changed) this.onchange();
+  };
+  HoldemLobby.prototype.send = function (uid, msg) { msg.f = this.uid; msg.n = this.name; this.m.publish(this.t("inbox/" + uid), JSON.stringify(msg), false); };
+  HoldemLobby.prototype.ctl = function (aid, akey, room, rk) {
+    var c = nextCtr();
+    this.m.publish(this.a("adapter/" + aid + "/room"), Sec.ctlSeal(akey, aid, c, randBytes(8), room, rk), true);
+  };
+  HoldemLobby.prototype.tbl = function (aid, akey, pt) {
+    this.m.publish(this.a("adapter/" + aid + "/table"), tblSeal(akey, aid, nextCtr(), randBytes(8), pt), true);
+  };
+
+  /* ---- the host ---- s: { name, seats, chips, sb, bb, clock, every, cpu } */
+  HoldemLobby.prototype.openTable = function (s) {
+    if (!this.aid || !this.akey) throw new Error("This page needs your adapter (step 1) to open a table: the table runs on it.");
+    if (this.seat) this.leaveSeat();
+    this.host = { tid: newUid(), room: "H" + newRoom(), rk: toHex(randBytes(32)), s: s, players: {}, closed: false };
+    this.save();
+    this.tellHostAdapter(true);
+    this.watchRoom(); this.announce(); this.onchange();
+  };
+  HoldemLobby.prototype.hostPlain = function () {
+    var h = this.host, s = h.s, players = [];
+    Object.keys(h.players).forEach(function (k) { var p = h.players[k]; players.push({ seat: p.seat, aid: p.aid, key: fromHex(p.key), name: p.name }); });
+    return dealerPlain({ name: s.name, seats: s.seats, chips: s.chips, sb: s.sb, bb: s.bb, clock: s.clock, every: s.every, cpu: s.cpu,
+                         host: this.name, mySeat: 0, players: players });
+  };
+  HoldemLobby.prototype.tellHostAdapter = function (room) {
+    if (!this.host || !this.connected) return;
+    this.tbl(this.aid, this.akey, this.hostPlain());
+    if (room !== false) this.ctl(this.aid, this.akey, this.host.room, fromHex(this.host.rk));
+  };
+  HoldemLobby.prototype.closeTable = function () {
+    var h = this.host; if (!h) return;
+    var self = this;
+    Object.keys(h.players).forEach(function (u) { self.send(u, { k: "bye", tid: h.tid }); });
+    if (this.connected) { this.tbl(this.aid, this.akey, nonePlain()); this.ctl(this.aid, this.akey, "", null); }
+    this.host = null; this.pending.clear(); this.save(); this.watchRoom(); this.announce(); this.onchange();
+  };
+  HoldemLobby.prototype.freeSeat = function () {
+    var h = this.host, used = { 0: true };
+    Object.keys(h.players).forEach(function (u) { used[h.players[u].seat] = true; });
+    this.pending.forEach(function (p) { if (p.seat != null) used[p.seat] = true; });
+    for (var s = 1; s < h.s.seats; s++) if (!used[s]) return s;
+    return -1;
+  };
+  HoldemLobby.prototype.removePlayer = function (uid) {
+    var h = this.host; if (!h || !h.players[uid]) return;
+    this.send(uid, { k: "bye", tid: h.tid });
+    delete h.players[uid]; this.save(); this.tellHostAdapter(false); this.announce(); this.onchange();
+  };
+
+  /* ---- a player ---- */
+  HoldemLobby.prototype.join = function (hostUid, web) {
+    var t = this.tables.get(hostUid); if (!t || !this.ident) return false;
+    if (!web && (!this.aid || !this.akey)) throw new Error("Set up your adapter first (step 1), or choose to play in this browser.");
+    if (this.host) throw new Error("Close your own table first.");
+    this.asking = { host: hostUid, tid: t.t.id, web: !!web, until: this.now() + 30000 };
+    this.send(hostUid, { k: "join", tid: t.t.id, a: web ? this.o.vaid : this.aid, web: web ? 1 : 0, c: Keys.commit(this.ident.pub) });
+    this.onchange();
+    return true;
+  };
+  HoldemLobby.prototype.leaveSeat = function () {
+    var st = this.seat; if (!st) return;
+    if (this.connected) {
+      this.send(st.host, { k: "leave", tid: st.tid });
+      if (!st.web) { this.tbl(this.aid, this.akey, nonePlain()); this.ctl(this.aid, this.akey, "", null); }
+    }
+    this.seat = null; this.live = { T: null, I: null, cards: null, from: "", at: 0 }; this.save(); this.watchRoom(); this.announce(); this.onchange();
+  };
+
+  /* the room this page watches (and plays in, for a browser seat): our table's, or the one we sit at */
+  HoldemLobby.prototype.watchRoom = function () {
+    var want = this.host ? this.host.room : this.seat ? this.seat.room : "";
+    if (this.watching === want || !this.m || !this.connected) { if (!this.connected) this.watching = null; return; }
+    if (this.watching) this.m.unsubscribe(this.a("room/" + this.watching + "/+"));
+    this.watching = want;
+    if (want) this.m.subscribe(this.a("room/" + want + "/+"));
+    this.live = { T: null, I: null, cards: null, from: "", at: 0 };
+  };
+  HoldemLobby.prototype.roomKey = function () { return this.host ? fromHex(this.host.rk) : this.seat ? fromHex(this.seat.rk) : null; };
+  HoldemLobby.prototype.dealerId = function () { return this.host ? this.aid : this.seat ? this.seat.dealer : ""; };
+
+  HoldemLobby.prototype.got = function (topic, p, retained) {
+    var self = this;
+    if (topic === this.a("adapter/" + this.aid + "/status")) { this.adapterOnline = p.length && p[0] === 49 ? "online" : "offline"; this.onchange(); return; }
+    if (this.watching && topic.indexOf(this.a("room/" + this.watching + "/")) === 0) {
+      var sender = topic.split("/").pop(), rk = this.roomKey(), m = Sec.roomOpen(rk, sender, p);
+      if (!m || sender !== this.dealerId() || m[0] !== 72) return;
+      if (m[1] === 84) { var t = parseTable(m.subarray(2)); if (t) { this.live.T = t; this.live.at = this.now(); this.onchange(); } }
+      else if (m[1] === 73) { var r = parseRoster(m.subarray(2)); if (r) { this.live.I = r; this.onchange(); } }
+      else if (m[1] === 80 && this.seat && this.seat.web) {
+        var c = openCards(fromHex(this.seat.key), this.seat.room, sender, m, this.seat.seat);
+        if (c) { this.live.cards = c; this.beatDue = 0; this.onchange(); }
+      }
+      return;
+    }
+    if (topic.indexOf(this.t("lobby/")) === 0) {
+      var uid = topic.slice(this.t("lobby/").length);
+      if (uid === this.uid) return;
+      var j = null; try { j = p.length ? JSON.parse(dec.decode(p)) : null; } catch (e) {}
+      if (!j || !j.t || !j.t.open) { if (this.tables.delete(uid)) this.onchange(); return; }
+      this.tables.set(uid, { host: cleanName(j.n, 5) || "?", t: j.t, seen: this.now() });
+      this.onchange();
+      return;
+    }
+    if (topic !== this.t("inbox/" + this.uid)) return;
+    var msg = null; try { msg = JSON.parse(dec.decode(p)); } catch (e) { return; }
+    if (!msg || typeof msg.f !== "string") return;
+    var from = msg.f, name = cleanName(msg.n, 5) || "P?";
+    var h = this.host;
+    /* --- as the host --- */
+    if (msg.k === "join" && h && msg.tid === h.tid) {
+      if (h.players[from]) { delete h.players[from]; }                 /* joining again: a fresh exchange */
+      var seat = this.freeSeat();
+      if (seat < 0 || h.closed) { this.send(from, { k: "full", tid: h.tid }); return; }
+      if (!/^[0-9a-f]{8}$/.test(msg.a || "") || typeof msg.c !== "string") return;
+      this.pending.set(from, { name: name, aid: msg.a, web: !!msg.web, c: msg.c, seat: seat, until: this.now() + 30000 });
+      this.send(from, { k: "seat", tid: h.tid, s: seat, pk: this.ident.pub, room: h.room });
+      this.onchange();
+      return;
+    }
+    if (msg.k === "key" && h && msg.tid === h.tid && this.pending.has(from)) {
+      var pj = this.pending.get(from); this.pending.delete(from);
+      if (typeof msg.pk !== "string" || Keys.commit(msg.pk) !== pj.c) { this.onevent("tampered", { name: pj.name }); this.onchange(); return; }
+      Keys.derive(this.ident.priv, msg.pk, h.room).then(function (d) {
+        if (!self.host || self.host.tid !== h.tid) return;
+        var sec = seatSecrets(d.rk), w = wrapRoomKey(d.rk, h.room, fromHex(h.rk));
+        h.players[from] = { seat: pj.seat, name: pj.name, aid: pj.aid, key: toHex(sec.seatKey), web: pj.web, code: d.code };
+        self.save();
+        self.tellHostAdapter(false);
+        self.send(from, { k: "in", tid: h.tid, s: pj.seat, room: h.room, dealer: self.aid, box: w.box, tag: w.tag, tname: h.s.name });
+        self.announce(); self.onevent("seated", { name: pj.name, seat: pj.seat, code: d.code }); self.onchange();
+      }, function () { self.onchange(); });
+      return;
+    }
+    if (msg.k === "leave" && h && msg.tid === h.tid && h.players[from]) { delete h.players[from]; this.save(); this.tellHostAdapter(false); this.announce(); this.onevent("left", { name: name }); this.onchange(); return; }
+    /* --- as a player --- */
+    var a = this.asking;
+    if (msg.k === "seat" && a && from === a.host && msg.tid === a.tid && typeof msg.pk === "string" && /^H[A-Z0-9]{10}$/.test(msg.room || "")) {
+      a.seatNo = msg.s | 0; a.hostPk = msg.pk; a.room = msg.room;
+      this.send(from, { k: "key", tid: a.tid, pk: this.ident.pub });
+      return;
+    }
+    if (msg.k === "in" && a && from === a.host && msg.tid === a.tid && a.hostPk && msg.room === a.room && /^[0-9a-f]{8}$/.test(msg.dealer || "")) {
+      Keys.derive(this.ident.priv, a.hostPk, a.room).then(function (d) {
+        var rk = unwrapRoomKey(d.rk, a.room, msg.box, msg.tag);
+        if (!rk) { self.asking = null; self.onevent("tampered", { name: name }); self.onchange(); return; }
+        var sec = seatSecrets(d.rk);
+        self.asking = null;
+        self.seat = { tid: a.tid, host: from, hostName: name, tname: cleanName(msg.tname, 12), room: a.room, rk: toHex(rk), seat: a.seatNo,
+                      key: toHex(sec.seatKey), dealer: msg.dealer, web: a.web, code: d.code };
+        self.save();
+        if (!a.web) {
+          self.tbl(self.aid, self.akey, seatPlain(a.seatNo, utf8(msg.dealer), sec.seatKey));
+          self.ctl(self.aid, self.akey, a.room, rk);
+        }
+        self.watchRoom(); self.announce(); self.onevent("joined", { seat: a.seatNo, code: d.code, name: name }); self.onchange();
+      }, function () { self.asking = null; self.onchange(); });
+      return;
+    }
+    if (msg.k === "full" && a && from === a.host) { this.asking = null; this.onevent("full", { name: name }); this.onchange(); return; }
+    if (msg.k === "bye" && this.seat && from === this.seat.host && msg.tid === this.seat.tid) {
+      var was = this.seat; this.seat = null; this.save();
+      if (!was.web && this.connected) { this.tbl(this.aid, this.akey, nonePlain()); this.ctl(this.aid, this.akey, "", null); }
+      this.live = { T: null, I: null, cards: null, from: "", at: 0 }; this.watchRoom(); this.announce(); this.onevent("closed", { name: name }); this.onchange();
+    }
+  };
+
+  /* ---- a browser seat: this page is the seat's adapter (beats, actions; the cards come in got()) ---- */
+  HoldemLobby.prototype.webTick = function () {
+    var st = this.seat;
+    if (!st || !st.web || !this.connected || this.watching !== st.room) return;
+    var now = this.now(), rk = fromHex(st.rk), key = fromHex(st.key), T = this.live.T;
+    var have = this.live.cards && T && this.live.cards.hand === T.hand ? T.hand : 0xFFFF;
+    if (!this.beatDue || now >= this.beatDue) {
+      this.m.publish(this.a("room/" + st.room + "/" + this.o.vaid), Sec.roomSign(rk, this.o.vaid, beatMsg(key, this.o.vaid, st.seat, !this.o.hidden || !this.o.hidden(), have)), false);
+      this.beatDue = now + 2000;
+    }
+    var a = this.act;
+    if (a) {
+      if (!T || T.turn !== a.turn || now - a.first > 10000) this.act = null;
+      else if (now - a.sent >= 500) {
+        this.m.publish(this.a("room/" + st.room + "/" + this.o.vaid), Sec.roomSign(rk, this.o.vaid, actionMsg(key, this.o.vaid, st.seat, a.turn, a.kind, a.amount)), false);
+        a.sent = now;
+      }
+    }
+  };
+  HoldemLobby.prototype.webAct = function (kind, amount) {
+    var T = this.live.T; if (!T || !this.seat || !this.seat.web) return;
+    this.act = { turn: T.turn, kind: kind, amount: amount | 0, sent: 0, first: this.now() };
+    this.webTick();
+  };
+
+  HE.tblSeal = tblSeal; HE.tblOpen = tblOpen; HE.dealerPlain = dealerPlain; HE.seatPlain = seatPlain; HE.nonePlain = nonePlain;
+  HE.seatSecrets = seatSecrets; HE.wrapRoomKey = wrapRoomKey; HE.unwrapRoomKey = unwrapRoomKey; HE.openCards = openCards;
+  HE.actionMsg = actionMsg; HE.beatMsg = beatMsg; HE.parseTable = parseTable; HE.parseRoster = parseRoster; HE.cardPad = cardPad;
+  HE.cardText = cardText; HE.ACT_NAMES = ACT_NAMES; HE.cleanName = cleanName; HE.Lobby = HoldemLobby;
+
+  return { BROKERS: BROKERS, PREFIX: PREFIX, Mqtt: Mqtt, configBlock: configBlock, buildUf2: buildUf2, COUNTRIES: COUNTRIES, BOARDS: BOARDS,
+           WSEC: WSEC, Sec: Sec, Keys: Keys, sha256: sha256, hmac: hmac, toHex: toHex, fromHex: fromHex, randBytes: randBytes, nextCtr: nextCtr,
+           newAdapterId: newAdapterId, newUid: newUid, newRoom: newRoom, utf8: utf8, uf2Blocks: uf2Blocks, HE: HE };
+})();
+</script>
+<script>
+(function () {
+  "use strict";
+  var HE = NPL.HE;
+  function $(id) { return document.getElementById(id); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  /* the Neo-Pool MD Link page's storage (same site): the adapter, its key, this browser's key, the server */
+  var store = { get: function (k, d) { try { var v = localStorage.getItem("npl." + k); return v === null ? d : v; } catch (e) { return d; } },
+                set: function (k, v) { try { localStorage.setItem("npl." + k, v); } catch (e) {} } };
+  var hstore = { get: function (k) { try { return localStorage.getItem("mdhe." + k); } catch (e) { return null; } },
+                 set: function (k, v) { try { localStorage.setItem("mdhe." + k, v); } catch (e) {} } };
+  var uid = store.get("uid", "") || NPL.newUid(); store.set("uid", uid);
+  var vaid = store.get("vaid", "") || NPL.newAdapterId(); store.set("vaid", vaid);
+  var aid = store.get("aid", "");
+  function keyHex(id) {
+    var k = store.get("akey." + id, "");
+    if (!/^[0-9a-f]{32}$/.test(k)) { k = NPL.toHex(NPL.randBytes(16)); store.set("akey." + id, k); }
+    return k;
+  }
+  var fresh = !aid;
+  if (!aid) { aid = NPL.newAdapterId(); store.set("aid", aid); }
+  var brokerKey = store.get("broker", "emqx"); if (!NPL.BROKERS[brokerKey]) brokerKey = "emqx";
+  var lobby = null, ident = null;
+
+  /* ---- step 1 ---- */
+  $("fName").value = HE.cleanName(hstore.get("name") || store.get("name", ""), 5);
+  function myName() { return HE.cleanName($("fName").value, 5) || "P1"; }
+  $("fName").onchange = function () { $("fName").value = myName(); hstore.set("name", myName()); if (lobby) { lobby.name = myName(); lobby.announce(); } };
+  function aidCode() { return aid + "-" + keyHex(aid); }
+  $("fAid").value = aidCode(); $("aidText").textContent = aid;
+  $("aidHint").textContent = fresh ? "A new adapter code was made for you: make your adapter file below and put it on your Pico (or paste the code from the computer you set your adapter up on, under More settings)."
+                                   : "Your adapter from the Neo-Pool MD Link page (same code).";
+  $("fAid").onchange = function () {
+    var v = $("fAid").value.trim().toLowerCase(), m = /^([0-9a-f]{8})-([0-9a-f]{32})$/.exec(v);
+    if (!m) { note("setupNote", "An adapter code is the 8-character ID, a dash, then the 32-character key.", true); $("fAid").value = aidCode(); return; }
+    aid = m[1]; store.set("akey." + aid, m[2]); store.set("aid", aid);
+    $("aidText").textContent = aid; $("aidHint").textContent = ""; note("setupNote", "Adapter code saved."); restart();
+  };
+  Object.keys(NPL.BROKERS).forEach(function (k) { var o = document.createElement("option"); o.value = k; o.textContent = NPL.BROKERS[k].name; $("fBroker").appendChild(o); });
+  $("fBroker").value = brokerKey;
+  $("fBroker").onchange = function () { brokerKey = $("fBroker").value; store.set("broker", brokerKey); note("setupNote", "Everyone at a table must use the same server; make your adapter file again for this to reach it."); restart(); };
+  NPL.COUNTRIES.forEach(function (c) { var o = document.createElement("option"); o.value = c[0]; o.textContent = c[1]; $("fCountry").appendChild(o); });
+  var lang = (navigator.language || "").toUpperCase().split("-")[1] || "";
+  $("fCountry").value = store.get("country", "") || (NPL.COUNTRIES.some(function (c) { return c[0] === lang; }) ? lang : "XX");
+  NPL.WSEC.forEach(function (w) { var o = document.createElement("option"); o.value = w[0]; o.textContent = w[1]; $("fWsec").appendChild(o); });
+  $("fWsec").value = store.get("wsec", "0");
+  $("fBoard").value = NPL.BOARDS[store.get("board", "pico2w")] ? store.get("board", "pico2w") : "pico2w";
+  $("fSsid").value = store.get("ssid", "");
+  function note(id, s, err) { $(id).textContent = s || ""; $(id).classList.toggle("err", !!err); }
+  $("bMake").onclick = function () {
+    var board = $("fBoard").value, bd = NPL.BOARDS[board], ssid = $("fSsid").value.trim();
+    if (!ssid) { note("setupNote", "Type your Wi-Fi's name first.", true); return; }
+    store.set("board", board); store.set("ssid", ssid); store.set("country", $("fCountry").value); store.set("wsec", $("fWsec").value);
+    var b = NPL.BROKERS[brokerKey];
+    var page = NPL.configBlock({ ssid: ssid, pass: $("fPass").value, broker: b.host, port: b.port, id: aid, name: myName(), country: $("fCountry").value,
+                                 wsec: +$("fWsec").value, key: NPL.fromHex(keyHex(aid)) });
+    var file = $("fFw").files && $("fFw").files[0];
+    (file ? file.arrayBuffer() : fetch(bd.fw, { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("no " + bd.fw + " next to this page: choose the firmware file"); return r.arrayBuffer(); }))
+      .then(function (buf) {
+        var out = NPL.buildUf2(new Uint8Array(buf), page, board);
+        var a = document.createElement("a");
+        a.href = URL.createObjectURL(new Blob([out], { type: "application/octet-stream" }));
+        a.download = "npl_adapter_" + aid + ".uf2"; document.body.appendChild(a); a.click(); a.remove();
+        note("setupNote", "Saved npl_adapter_" + aid + ".uf2: hold the Pico's BOOTSEL button while you plug it into the PC and drag the file onto the " + bd.drive + " drive.");
+        $("fPass").value = "";
+      }).catch(function (e) { note("setupNote", String(e && e.message || e), true); });
+  };
+
+  /* ---- step 2: the lobby ---- */
+  function restart() {
+    if (lobby) lobby.stop();
+    if (!ident) return;
+    lobby = new HE.Lobby({ WebSocket: WebSocket, url: NPL.BROKERS[brokerKey].wss, uid: uid, name: myName(), aid: aid, akey: NPL.fromHex(keyHex(aid)),
+                           ident: ident, vaid: vaid, store: hstore, onchange: render, onevent: onevent,
+                           hidden: function () { return document.hidden; } });
+    lobby.start();
+    render();
+  }
+  function onevent(k, d) {
+    var msgs = {
+      joinFailed: "No answer from that table's host (their page has to be open to let you in).",
+      full: "That table is full.",
+      tampered: "Someone on the server tried to get in the middle of that: nothing was set up. Try again.",
+      joined: "You're at seat " + (d && d.seat + 1) + ". Pick ONLINE TABLE on your Mega Drive (check code " + (d && d.code) + ").",
+      seated: (d && d.name) + " sat down at seat " + (d && d.seat + 1) + " (check code " + (d && d.code) + ").",
+      left: (d && d.name) + " left the table.",
+      closed: "The host closed the table."
+    };
+    if (k === "joined" && lobby && lobby.seat && lobby.seat.web) msgs.joined = "You're at seat " + (d.seat + 1) + ", playing in this browser.";
+    note("tableNote", msgs[k] || "", k === "tampered" || k === "joinFailed" || k === "full");
+  }
+  var rendering = false;
+  function render() {
+    if (rendering) return; rendering = true;
+    requestAnimationFrame(function () { rendering = false; draw(); });
+  }
+  function draw() {
+    var on = lobby && lobby.connected;
+    $("dot").className = "dot " + (on ? "on" : "off");
+    $("connText").textContent = on ? "on the server" : "connecting...";
+    $("aidState").textContent = !lobby ? "-" : lobby.adapterOnline === "online" ? "online" : lobby.adapterOnline === "offline" ? "offline (power, Wi-Fi?)" : "not heard yet";
+    if (!lobby) return;
+    var mine = "";
+    if (lobby.host) {
+      var h = lobby.host, n = 1 + Object.keys(h.players).length;
+      mine += '<div class="tcard"><div class="tn">Your table: ' + esc(h.s.name) + '</div><div class="meta">' + n + ' of ' + h.s.seats + ' seats taken &middot; $' + h.s.chips +
+              ' each &middot; blinds ' + h.s.sb + '/' + h.s.bb + (h.s.cpu ? ' &middot; CPUs fill the rest' : '') + '</div>' +
+              '<div class="quiet">Your adapter deals. On your Mega Drive: ONLINE TABLE, then START to deal when everyone is in.</div><ul class="plist">' +
+              '<li><span>Seat 1 &middot; <b>' + esc(lobby.name) + '</b> (you, host)</span></li>';
+      Object.keys(h.players).sort(function (a, b) { return h.players[a].seat - h.players[b].seat; }).forEach(function (u) {
+        var p = h.players[u];
+        mine += '<li><span>Seat ' + (p.seat + 1) + ' &middot; <b>' + esc(p.name) + '</b>' + (p.web ? ' (in a browser)' : '') + ' <span class="code" title="check code">' + esc(p.code || "") + '</span></span>' +
+                '<button class="small plain" data-kick="' + esc(u) + '">Remove</button></li>';
+      });
+      lobby.pending.forEach(function (p) { mine += '<li><span>Seat ' + (p.seat + 1) + ' &middot; ' + esc(p.name) + ' joining...</span></li>'; });
+      mine += '</ul><div class="actions"><button class="red" id="bClose">Close the table</button></div></div>';
+    } else if (lobby.seat) {
+      var st = lobby.seat;
+      mine += '<div class="tcard"><div class="tn">You sit at ' + esc(st.tname || "a table") + '</div><div class="meta">Seat ' + (st.seat + 1) + ' &middot; host ' + esc(st.hostName || "") +
+              ' &middot; check code <span class="code">' + esc(st.code || "") + '</span></div><div class="quiet">' +
+              (st.web ? "You play in this browser: the table is below." : "On your Mega Drive: ONLINE TABLE. Your adapter has your seat now.") +
+              '</div><div class="actions"><button class="red" id="bLeave">Leave the table</button></div></div>';
+    } else if (lobby.asking) {
+      mine += '<div class="tcard"><div class="tn">Asking for a seat...</div><div class="quiet">The host\'s page lets you in by itself.</div></div>';
+    }
+    $("mine").innerHTML = mine;
+    if ($("bClose")) $("bClose").onclick = function () { if (confirm("Close your table? Everyone at it leaves.")) lobby.closeTable(); };
+    if ($("bLeave")) $("bLeave").onclick = function () { lobby.leaveSeat(); };
+    Array.prototype.forEach.call(document.querySelectorAll("[data-kick]"), function (b) { b.onclick = function () { lobby.removePlayer(b.getAttribute("data-kick")); }; });
+    var busy = !!(lobby.host || lobby.seat || lobby.asking), list = "";
+    lobby.tables.forEach(function (t, hu) {
+      var x = t.t, full = x.taken >= x.seats;
+      list += '<div class="tcard"><div class="tn">' + esc(x.name) + '</div><div class="meta">host ' + esc(t.host) + ' &middot; ' + x.taken + ' of ' + x.seats + ' seats &middot; $' + x.chips +
+              ' &middot; blinds ' + x.sb + '/' + x.bb + ' &middot; ' + (x.clock ? x.clock + ' s to act' : 'no time limit') + (x.cpu ? ' &middot; CPUs' : '') + '</div>' +
+              (busy || full ? '<div class="quiet">' + (full ? 'Full.' : '') + '</div>' :
+               '<div class="actions"><button data-join="' + esc(hu) + '">Sit down (Mega Drive)</button><button class="plain" data-web="' + esc(hu) + '">Play in this browser</button></div>') + '</div>';
+    });
+    $("tableList").innerHTML = list || (busy ? "" : '<div class="empty">No open tables right now. Open one below and tell your friends.</div>');
+    Array.prototype.forEach.call(document.querySelectorAll("[data-join],[data-web]"), function (b) {
+      b.onclick = function () {
+        try { lobby.join(b.getAttribute("data-join") || b.getAttribute("data-web"), b.hasAttribute("data-web")); note("tableNote", ""); }
+        catch (e) { note("tableNote", e.message, true); }
+      };
+    });
+    $("dOpen").hidden = busy;
+    drawLive();
+  }
+
+  $("bOpen").onclick = function () {
+    var bl = $("oBlinds").value.split("/");
+    try {
+      lobby.openTable({ name: HE.cleanName($("oName").value, 12) || "TABLE", seats: +$("oSeats").value, chips: +$("oChips").value, sb: +bl[0], bb: +bl[1],
+                        clock: +$("oClock").value, every: +$("oEvery").value, cpu: $("oCpu").checked });
+      note("tableNote", "Your table is open. Friends see it in this page's list; your Mega Drive shows it under ONLINE TABLE.");
+    } catch (e) { note("tableNote", e.message, true); }
+  };
+
+  /* ---- the live table (host and players; a browser seat plays here) ---- */
+  function cardHtml(c, back) {
+    if (back) return '<span class="card back"></span>';
+    var red = Math.floor(c / 13) === 1 || Math.floor(c / 13) === 2;
+    return '<span class="card' + (red ? ' red' : '') + '">' + esc(HE.cardText(c)) + '</span>';
+  }
+  function drawLive() {
+    var T = lobby.live.T, R = lobby.live.I, me = lobby.host ? 0 : lobby.seat ? lobby.seat.seat : -1;
+    $("pLive").hidden = !(lobby.host || lobby.seat);
+    if ($("pLive").hidden) return;
+    $("liveTitle").textContent = R ? R.name : "The table";
+    if (!T || !R) {
+      $("lvPot").textContent = ""; $("lvBoard").innerHTML = ""; $("lvSeats").innerHTML = "";
+      $("lvStatus").textContent = lobby.host ? "Waiting for your adapter (it needs power, Wi-Fi and the newest firmware)." : "Waiting for the host's adapter...";
+      $("lvMine").hidden = true; $("lvAct").hidden = true; return;
+    }
+    $("lvPot").textContent = T.state === HE.TS_PLAYING ? "Pot $" + T.pot + "  \u00b7  hand " + T.hand + "  \u00b7  blinds " + T.sb + "/" + T.bb : "";
+    $("lvBoard").innerHTML = T.board.map(function (c) { return cardHtml(c); }).join("");
+    $("lvStatus").textContent = T.state === HE.TS_WAITING ? "Waiting for the host to deal (START on the host's Mega Drive)." : T.status;
+    var seats = "";
+    for (var s = 0; s < R.seats; s++) {
+      var r = R.list[s], q = T.seats[s];
+      if (!(r.flags & HE.R_TAKEN)) { seats += '<div class="seat"><div class="nm quiet">Seat ' + (s + 1) + '</div><div class="quiet">empty</div></div>'; continue; }
+      var cls = "seat" + (T.current === s ? " turn" : "") + (q.flags & HE.P_FOLDED && q.flags & HE.P_IN ? " folded" : "") + (s === me ? " me" : "");
+      var tags = (r.flags & HE.R_DEALER ? " (host)" : "") + (r.flags & HE.R_CPU ? " (CPU)" : "") + (r.flags & HE.R_AWAY ? " (away)" : "") + (T.dealer === s ? " \u24b9" : "");
+      var act = q.won ? "WINS $" + q.won : (HE.ACT_NAMES[q.act] || "") + (q.bet ? " $" + q.bet : "");
+      seats += '<div class="' + cls + '"><div class="nm">' + esc(r.name || "?") + esc(tags) + '</div><div class="chips">$' + q.chips + '</div><div>' + esc(act) + '</div>' +
+               (q.cards ? '<div>' + esc(HE.cardText(q.cards[0]) + " " + HE.cardText(q.cards[1])) + '</div>' : '') + '</div>';
+    }
+    $("lvSeats").innerHTML = seats;
+    /* a browser seat: its cards and its moves */
+    var web = lobby.seat && lobby.seat.web, c = lobby.live.cards;
+    $("lvMine").hidden = !web;
+    if (web) $("lvMine").innerHTML = c && c.hand === T.hand && T.state === HE.TS_PLAYING ? cardHtml(c.c0) + cardHtml(c.c1) : '<span class="quiet">No cards this hand yet.</span>';
+    var myTurn = web && T.state === HE.TS_PLAYING && !T.over && T.current === me && !(lobby.act && lobby.act.turn === T.turn);
+    $("lvAct").hidden = !myTurn;
+    if (myTurn) {
+      var mq = T.seats[me], toCall = Math.max(0, T.curBet - mq.bet), minTo = Math.min(T.curBet + T.minRaise, mq.bet + mq.chips);
+      $("aCall").textContent = toCall ? "Call $" + Math.min(toCall, mq.chips) : "Check";
+      $("aRaise").textContent = T.curBet ? "Raise to" : "Bet";
+      if (+$("aAmt").value < minTo || $("aAmt").dataset.turn !== String(T.turn)) { $("aAmt").value = minTo; $("aAmt").dataset.turn = String(T.turn); }
+      $("aAmt").min = minTo; $("aAmt").max = mq.bet + mq.chips; $("aAmt").step = T.bb;
+      $("lvClock").textContent = T.clock ? T.clock + " s" : "";
+    }
+  }
+  $("aFold").onclick = function () { lobby.webAct(HE.ACT_FOLD, 0); render(); };
+  $("aCall").onclick = function () { lobby.webAct(HE.ACT_CALL, 0); render(); };
+  $("aRaise").onclick = function () { lobby.webAct(HE.ACT_RAISE, +$("aAmt").value || 0); render(); };
+  $("aAll").onclick = function () { lobby.webAct(HE.ACT_ALLIN, 0); render(); };
+
+  /* this browser's key for the key exchanges (the Neo-Pool page's, if it made one) */
+  if (!NPL.Keys.ok()) { note("tableNote", "This browser can't do the secure key exchange: open the page over https (GitHub Pages) or from localhost.", true); return; }
+  var j = null; try { j = JSON.parse(store.get("ident", "null")); } catch (e) {}
+  (j ? NPL.Keys.load(j).catch(function () { return NPL.Keys.make(); }) : NPL.Keys.make()).then(function (k) {
+    store.set("ident", JSON.stringify(k.jwk)); ident = k; restart();
+  }, function (e) { note("tableNote", "No key exchange in this browser: " + (e && e.message || e), true); });
+})();
+</script>
+</body>
+</html>
