@@ -57,6 +57,13 @@ details { margin-top: 14px; } summary { cursor: pointer; color: var(--dim); font
 .plist { list-style: none; padding: 0; margin: 8px 0 0; display: grid; gap: 6px; }
 .plist li { display: flex; justify-content: space-between; align-items: center; gap: 10px; background: rgba(0,0,0,.18); padding: 6px 10px; border-radius: 8px; }
 .code { font: 600 15px var(--head); letter-spacing: .06em; color: var(--gold); }
+/* the saved adapters */
+.adlist { display: grid; gap: 6px; margin-top: 4px; }
+button.adrow { display: flex; gap: 10px; align-items: baseline; width: 100%; text-align: left; padding: 9px 12px; border-radius: 10px; font: 16px var(--body);
+  letter-spacing: 0; color: var(--ivory); background: rgba(0,0,0,.22); box-shadow: inset 0 0 0 1px rgba(242,236,221,.2); }
+button.adrow.on { background: rgba(0,0,0,.42); box-shadow: inset 0 0 0 2px var(--gold); }
+.adrow .dot { flex: none; } .adtext { display: grid; min-width: 0; overflow-wrap: anywhere; } .adtext b { font: 600 17px var(--head); }
+.adid { font-size: 13px; color: var(--dim); } .adedit .actions { margin-top: 8px; } .adedit button.small { padding: 6px 12px; font-size: 14px; }
 /* the live table */
 .felt { border-radius: 90px / 60px; background: radial-gradient(ellipse at 50% 45%, #1C7A48, #0E4A2A 72%); padding: 22px 18px;
   box-shadow: inset 0 0 0 10px #3B2414, inset 0 0 0 13px #6A4426, 0 6px 18px rgba(0,0,0,.4); }
@@ -93,10 +100,12 @@ footer { text-align: center; color: var(--dim); font-size: 13px; padding: 0 20px
     <input id="fName" maxlength="5" autocomplete="nickname" placeholder="ACE">
     <div class="idline">Adapter <b id="aidText">-</b> &middot; <span id="aidState">-</span></div>
     <p class="quiet" id="aidHint"></p>
+    <label>Your adapters: choose the one you're working with</label>
+    <div id="adapters"></div>
     <details id="dSetup">
       <summary>Make my adapter file (Wi-Fi settings)</summary>
       <p class="quiet">The same file works for every MD-Link game. Your Wi-Fi password goes into the file only: this page doesn't keep it or send it anywhere.</p>
-      <label for="fBoard">Your Pico</label>
+      <label for="fBoard">Which Pico it is</label>
       <select id="fBoard"><option value="pico2w">Pico 2 W</option><option value="picow">Pico W (original)</option></select>
       <label for="fSsid">Wi-Fi name</label><input id="fSsid" autocomplete="off">
       <label for="fPass">Wi-Fi password</label><input id="fPass" type="password" autocomplete="off">
@@ -109,7 +118,7 @@ footer { text-align: center; color: var(--dim); font-size: 13px; padding: 0 20px
       <summary>More settings</summary>
       <label for="fAid">Adapter code (ID and key: keep it to yourself)</label>
       <input id="fAid" autocomplete="off" spellcheck="false">
-      <p class="quiet">The adapter code ties this page to your adapter. If you set the adapter up in the Neo-Pool MD Link page on this computer, it's already here. On another computer, copy the whole code into this box.</p>
+      <p class="quiet">The adapter code ties this page to your adapter. If you set the adapter up in the Neo-Pool MD Link page on this computer, it's already here. On another computer, copy the whole code into this box: it's added to your adapters above.</p>
       <label for="fBroker">Message server</label><select id="fBroker"></select>
     </details>
     <div class="note" id="setupNote"></div>
@@ -618,6 +627,7 @@ var NPL = (function () {
   function HoldemLobby(o) {
     this.o = o; this.WS = o.WebSocket; this.now = o.now || Date.now;
     this.uid = o.uid; this.name = cleanName(o.name, 5) || "P1"; this.aid = o.aid; this.akey = o.akey; this.ident = o.ident;
+    this.seen = {};                          /* saved adapters: id -> "online" / "offline" */
     this.store = o.store || { get: function () { return null; }, set: function () {} };
     this.tables = new Map();                 /* host uid -> { name, host, t (summary), seen } */
     this.host = null;                        /* our table, if we opened one (kept in storage) */
@@ -645,6 +655,7 @@ var NPL = (function () {
       m.subscribe(self.t("lobby/+"));
       m.subscribe(self.t("inbox/" + self.uid));
       if (self.aid) m.subscribe(self.a("adapter/" + self.aid + "/status"));
+      (self.o.watch || []).forEach(function (id) { if (id !== self.aid) m.subscribe(self.a("adapter/" + id + "/status")); });   /* the other saved adapters */
       self.watchRoom();
       self.announce();
       if (self.host) self.tellHostAdapter();               /* (retained anyway; this refreshes after a new firmware) */
@@ -765,7 +776,8 @@ var NPL = (function () {
   HoldemLobby.prototype.dealerId = function () { return this.host ? this.aid : this.seat ? this.seat.dealer : ""; };
 
   HoldemLobby.prototype.got = function (topic, p, retained) {
-    var self = this;
+    var self = this, sa = /\/adapter\/([0-9a-f]{8})\/status$/.exec(topic);
+    if (sa) { this.seen[sa[1]] = p.length ? p[0] === 49 ? "online" : "offline" : "unknown"; if (sa[1] !== this.aid) { this.onchange(); return; } }
     if (topic === this.a("adapter/" + this.aid + "/status")) { this.adapterOnline = p.length && p[0] === 49 ? "online" : "offline"; this.onchange(); return; }
     if (this.watching && topic.indexOf(this.a("room/" + this.watching + "/")) === 0) {
       var sender = topic.split("/").pop(), rk = this.roomKey(), m = Sec.roomOpen(rk, sender, p);
@@ -882,8 +894,119 @@ var NPL = (function () {
 
   return { BROKERS: BROKERS, PREFIX: PREFIX, Mqtt: Mqtt, configBlock: configBlock, buildUf2: buildUf2, COUNTRIES: COUNTRIES, BOARDS: BOARDS,
            WSEC: WSEC, Sec: Sec, Keys: Keys, sha256: sha256, hmac: hmac, toHex: toHex, fromHex: fromHex, randBytes: randBytes, nextCtr: nextCtr,
-           newAdapterId: newAdapterId, newUid: newUid, newRoom: newRoom, utf8: utf8, uf2Blocks: uf2Blocks, HE: HE };
+           newAdapterId: newAdapterId, newUid: newUid, newRoom: newRoom, utf8: utf8, uf2Blocks: uf2Blocks, fwImage: fwImage, HE: HE };
 })();
+</script>
+<script id="book">
+/* The saved adapters: every adapter this browser knows, with a name of your own. The same script and the same list
+ * (npl.adapters; each key stays in npl.akey.<id>) in every MD-Link page: Neo-Pool MD Link, Neo-Pool MS Link and
+ * MD Hold'em are one site, so an adapter saved in one is in the others. Keep the copies the same.
+ * o: { store, page (this page's name), root (where the list goes), skip (the browser's own adapter), current() (id),
+ *      boards, pick(id) (switch to it: returns "" or why not), add() (make a new one: "" or why not), code(id), note(text, err) } */
+var AdapterBook = function (o) {
+  "use strict";
+  var ID = /^[0-9a-f]{8}$/, seen = {}, drawn = "";
+  function read() {
+    var l = null; try { l = JSON.parse(o.store.get("adapters", "null")); } catch (e) {}
+    return Array.isArray(l) ? l.filter(function (a) { return a && ID.test(a.id); }) : null;
+  }
+  function write(l) { o.store.set("adapters", JSON.stringify(l)); }
+  function find(l, id) { return l.filter(function (a) { return a.id === id; })[0]; }
+  function freeName(l) { for (var n = 1; ; n++) if (!l.some(function (a) { return a.name === "Adapter " + n; })) return "Adapter " + n; }
+  function ensure(id) {                                 /* in the list, or added to it */
+    var l = read() || [], a = find(l, id);
+    if (!a) { a = { id: id, name: freeName(l) }; l.push(a); write(l); }
+    return a;
+  }
+  function patch(id, p) {
+    ensure(id); var l = read(), a = find(l, id);
+    for (var k in p) a[k] = p[k];
+    write(l); draw();
+  }
+  function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
+  function btn(text, fn) { var b = el("button", "plain small", text); b.type = "button"; b.onclick = fn; return b; }
+
+  /* the first time: the adapters used in this browser before there was a list (their keys were always kept) */
+  if (!read()) {
+    write([]); ensure(o.current());
+    try {
+      for (var i = 0; i < localStorage.length; i++) {
+        var m = /^npl\.akey\.([0-9a-f]{8})$/.exec(localStorage.key(i));
+        if (m && m[1] !== o.skip) ensure(m[1]);
+      }
+    } catch (e) {}
+  }
+  ensure(o.current());
+
+  var list = el("div", "adlist"), edit = el("div", "adedit"), label = el("label", "", "Name for the selected adapter (only you see it)"), name = el("input");
+  name.id = "fAdName"; name.maxLength = 24; name.autocomplete = "off"; label.htmlFor = name.id;
+  list.setAttribute("role", "group"); list.setAttribute("aria-label", "Your adapters");
+  name.onchange = function () {
+    var v = name.value.trim(), id = o.current();
+    if (v) patch(id, { name: v }); else name.value = ensure(id).name;
+  };
+  var acts = el("div", "actions");
+  acts.appendChild(btn("Add an adapter", function () {
+    var why = o.add(); if (why) { o.note(why, true); return; }
+    o.note("New adapter added. Give it a name, then make its file and put it on that Pico.");
+    name.focus(); name.select();
+  }));
+  acts.appendChild(btn("Copy its code", function () {
+    var id = o.current(), nm = ensure(id).name, fail = function () { o.note("Couldn't copy it: the code is under More settings, to copy by hand.", true); };
+    if (!navigator.clipboard) { fail(); return; }
+    navigator.clipboard.writeText(o.code(id)).then(function () { o.note("Copied the code for " + nm + ". Paste it under More settings on the other computer or browser. Keep it to yourself."); }, fail);
+  }));
+  acts.appendChild(btn("Remove", function () {
+    var l = read(), id = o.current(), a = find(l, id), next = l.filter(function (x) { return x.id !== id; })[0];
+    if (!next) { o.note("That's your only adapter: add another one first.", true); return; }
+    if (!window.confirm("Remove " + a.name + " (" + id + ") from this browser?\n\nIts key goes too, so this page can't pair or update that Pico until you make a new file for it or paste its code back in.")) return;
+    var why = o.pick(next.id); if (why) { o.note(why, true); return; }
+    write(read().filter(function (x) { return x.id !== id; }));
+    try { localStorage.removeItem("npl.akey." + id); localStorage.removeItem("npl.peer." + id); } catch (e) {}
+    draw(); o.note("Removed " + a.name + ".");
+  }));
+  edit.appendChild(label); edit.appendChild(name); edit.appendChild(acts);
+  o.root.appendChild(list); o.root.appendChild(edit);
+
+  function when(t) { try { return new Date(t).toLocaleString([], { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }); } catch (e) { return ""; } }
+  function draw() {
+    var l = read() || [], cur = o.current(), key = JSON.stringify([l, cur, l.map(function (a) { return seen[a.id]; })]);
+    if (key === drawn) return;
+    drawn = key;
+    var had = list.contains(document.activeElement) ? document.activeElement.dataset.id : "";
+    list.textContent = "";
+    l.forEach(function (a) {
+      var on = a.id === cur, st = seen[a.id] || "unknown", b = el("button", "adrow" + (on ? " on" : "")), f = a.file;
+      b.type = "button"; b.dataset.id = a.id; b.setAttribute("aria-pressed", on ? "true" : "false");
+      b.appendChild(el("span", "dot" + (st === "online" ? " on" : st === "offline" ? " off" : "")));
+      var t = el("span", "adtext");
+      t.appendChild(el("b", "", a.name));
+      t.appendChild(el("span", "adid", a.id + " \u00b7 " + (st === "online" ? "online" : st === "offline" ? "offline" : "not seen yet") +
+                                       (a.board && o.boards[a.board] ? " \u00b7 " + o.boards[a.board].name : "")));
+      if (f) t.appendChild(el("span", "adid", (f.air ? "Updated over Wi-Fi: " : "Last file made: ") + f.page + (f.build ? ", build " + f.build : "") +
+                                              (f.ssid ? ", Wi-Fi \u201c" + f.ssid + "\u201d" : "") + ", " + when(f.at)));
+      b.appendChild(t);
+      b.onclick = function () {
+        if (a.id === o.current()) return;
+        var why = o.pick(a.id);
+        o.note(why || "Now using " + a.name + " (" + a.id + ").", !!why);
+      };
+      list.appendChild(b);
+      if (had === a.id) b.focus();
+    });
+    if (document.activeElement !== name || name.dataset.id !== cur) { name.value = ensure(cur).name; name.dataset.id = cur; }
+  }
+  window.addEventListener("storage", function (e) { if (e.key === "npl.adapters") draw(); });   /* changed in another tab */
+  draw();
+  return {
+    ids: function () { return (read() || []).map(function (a) { return a.id; }); },
+    get: function (id) { return find(read() || [], id) || {}; },
+    use: function (id) { ensure(id); draw(); },         /* the page has switched to this one */
+    patch: patch,
+    file: function (id, f) { var p = { file: { page: o.page, build: f.build || "", ssid: f.ssid || "", at: Date.now() } }; if (f.air) { p.file.air = 1; p.file.ssid = (this.get(id).file || {}).ssid || ""; } if (f.board) p.board = f.board; patch(id, p); },
+    seen: function (s) { seen = s || {}; draw(); }      /* id -> "online" / "offline" (the adapters' own status messages) */
+  };
+};
 </script>
 <script>
 (function () {
@@ -920,9 +1043,22 @@ var NPL = (function () {
   $("fAid").onchange = function () {
     var v = $("fAid").value.trim().toLowerCase(), m = /^([0-9a-f]{8})-([0-9a-f]{32})$/.exec(v);
     if (!m) { note("setupNote", "An adapter code is the 8-character ID, a dash, then the 32-character key.", true); $("fAid").value = aidCode(); return; }
-    aid = m[1]; store.set("akey." + aid, m[2]); store.set("aid", aid);
-    $("aidText").textContent = aid; $("aidHint").textContent = ""; note("setupNote", "Adapter code saved."); restart();
+    var had = store.get("akey." + m[1], ""); store.set("akey." + m[1], m[2]);
+    var why = useAdapter(m[1]);
+    if (why) { store.set("akey." + m[1], had); note("setupNote", why, true); $("fAid").value = aidCode(); return; }
+    note("setupNote", "Now using " + book.get(aid).name + " (" + aid + ").");
   };
+  /* the saved adapters (AdapterBook above): this page works with one of them at a time */
+  function useAdapter(id) {
+    if (id !== aid && lobby && (lobby.host || lobby.seat || lobby.asking)) return "You're at a table with this adapter: close or leave the table first, then change adapter.";
+    aid = id; keyHex(id); store.set("aid", aid); $("fAid").value = aidCode(); $("aidText").textContent = aid; $("aidHint").textContent = "";
+    var b = book.get(id).board; if (NPL.BOARDS[b]) { $("fBoard").value = b; store.set("board", b); }
+    book.use(id); restart();
+    return "";
+  }
+  var book = new AdapterBook({ store: store, page: "MD Hold'em", root: $("adapters"), skip: vaid, boards: NPL.BOARDS, current: function () { return aid; },
+                               pick: useAdapter, add: function () { return useAdapter(NPL.newAdapterId()); },
+                               code: function (id) { return id + "-" + keyHex(id); }, note: function (s, err) { note("setupNote", s, err); } });
   Object.keys(NPL.BROKERS).forEach(function (k) { var o = document.createElement("option"); o.value = k; o.textContent = NPL.BROKERS[k].name; $("fBroker").appendChild(o); });
   $("fBroker").value = brokerKey;
   $("fBroker").onchange = function () { brokerKey = $("fBroker").value; store.set("broker", brokerKey); note("setupNote", "Everyone at a table must use the same server; make your adapter file again for this to reach it."); restart(); };
@@ -932,23 +1068,26 @@ var NPL = (function () {
   NPL.WSEC.forEach(function (w) { var o = document.createElement("option"); o.value = w[0]; o.textContent = w[1]; $("fWsec").appendChild(o); });
   $("fWsec").value = store.get("wsec", "0");
   $("fBoard").value = NPL.BOARDS[store.get("board", "pico2w")] ? store.get("board", "pico2w") : "pico2w";
+  $("fBoard").onchange = function () { store.set("board", $("fBoard").value); book.patch(aid, { board: $("fBoard").value }); };
   $("fSsid").value = store.get("ssid", "");
   function note(id, s, err) { $(id).textContent = s || ""; $(id).classList.toggle("err", !!err); }
   $("bMake").onclick = function () {
     var board = $("fBoard").value, bd = NPL.BOARDS[board], ssid = $("fSsid").value.trim();
     if (!ssid) { note("setupNote", "Type your Wi-Fi's name first.", true); return; }
     store.set("board", board); store.set("ssid", ssid); store.set("country", $("fCountry").value); store.set("wsec", $("fWsec").value);
-    var b = NPL.BROKERS[brokerKey];
+    var b = NPL.BROKERS[brokerKey], madeFor = aid;
     var page = NPL.configBlock({ ssid: ssid, pass: $("fPass").value, broker: b.host, port: b.port, id: aid, name: myName(), country: $("fCountry").value,
                                  wsec: +$("fWsec").value, key: NPL.fromHex(keyHex(aid)) });
     var file = $("fFw").files && $("fFw").files[0];
     (file ? file.arrayBuffer() : fetch(bd.fw, { cache: "no-store" }).then(function (r) { if (!r.ok) throw new Error("no " + bd.fw + " next to this page: choose the firmware file"); return r.arrayBuffer(); }))
       .then(function (buf) {
-        var out = NPL.buildUf2(new Uint8Array(buf), page, board);
+        var out = NPL.buildUf2(new Uint8Array(buf), page, board), fwBuild = "";
+        try { fwBuild = NPL.fwImage(new Uint8Array(buf)).build; } catch (e) {}      /* (a Pico W's has no name to read) */
+        book.file(madeFor, { build: fwBuild, ssid: ssid, board: board });
         var a = document.createElement("a");
         a.href = URL.createObjectURL(new Blob([out], { type: "application/octet-stream" }));
-        a.download = "npl_adapter_" + aid + ".uf2"; document.body.appendChild(a); a.click(); a.remove();
-        note("setupNote", "Saved npl_adapter_" + aid + ".uf2: hold the Pico's BOOTSEL button while you plug it into the PC and drag the file onto the " + bd.drive + " drive.");
+        a.download = "npl_adapter_" + madeFor + ".uf2"; document.body.appendChild(a); a.click(); a.remove();
+        note("setupNote", "Saved npl_adapter_" + madeFor + ".uf2: hold the Pico's BOOTSEL button while you plug it into the PC and drag the file onto the " + bd.drive + " drive.");
         $("fPass").value = "";
       }).catch(function (e) { note("setupNote", String(e && e.message || e), true); });
   };
@@ -958,7 +1097,7 @@ var NPL = (function () {
     if (lobby) lobby.stop();
     if (!ident) return;
     lobby = new HE.Lobby({ WebSocket: WebSocket, url: NPL.BROKERS[brokerKey].wss, uid: uid, name: myName(), aid: aid, akey: NPL.fromHex(keyHex(aid)),
-                           ident: ident, vaid: vaid, store: hstore, onchange: render, onevent: onevent,
+                           ident: ident, vaid: vaid, watch: book.ids(), store: hstore, onchange: render, onevent: onevent,
                            hidden: function () { return document.hidden; } });
     lobby.start();
     render();
@@ -987,6 +1126,7 @@ var NPL = (function () {
     $("connText").textContent = on ? "on the server" : "connecting...";
     $("aidState").textContent = !lobby ? "-" : lobby.adapterOnline === "online" ? "online" : lobby.adapterOnline === "offline" ? "offline (power, Wi-Fi?)" : "not heard yet";
     if (!lobby) return;
+    book.seen(lobby.seen);
     var mine = "";
     if (lobby.host) {
       var h = lobby.host, n = 1 + Object.keys(h.players).length;
